@@ -1,0 +1,322 @@
+package app.pensel.feature.canvas
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.Redo
+import androidx.compose.material.icons.automirrored.rounded.Undo
+import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.material.icons.rounded.Fullscreen
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.pensel.core.designsystem.component.AdaptiveBox
+import app.pensel.core.designsystem.component.ChromeIconButton
+import app.pensel.core.designsystem.component.DarkSystemBarIcons
+import app.pensel.core.designsystem.component.ExpandingPanelHost
+import app.pensel.core.designsystem.component.ExpandingPanelState
+import app.pensel.core.designsystem.component.ExpandingToolButton
+import app.pensel.core.designsystem.component.FloatingChrome
+import app.pensel.core.designsystem.component.LayoutClass
+import app.pensel.core.designsystem.component.PanelPlacement
+import app.pensel.core.designsystem.component.ToolToggle
+import app.pensel.core.designsystem.component.ToolIndicatorHost
+import app.pensel.core.designsystem.component.toolIndicatorTarget
+import app.pensel.core.designsystem.icon.PenselIcons
+import app.pensel.core.designsystem.theme.Spacing
+import app.pensel.core.designsystem.theme.Targets
+import app.pensel.core.model.BrushKind
+import app.pensel.core.model.Handedness
+import app.pensel.core.model.Tool
+import app.pensel.feature.canvas.ui.BrushPanel
+import app.pensel.feature.canvas.ui.ColorPanel
+import app.pensel.feature.canvas.ui.LayersPanel
+import app.pensel.feature.canvas.ui.MorePanel
+import app.pensel.feature.canvas.ui.PaperBackground
+import app.pensel.feature.canvas.ui.icon
+import app.pensel.feature.canvas.ui.label
+import app.pensel.feature.canvas.ui.toComposeColor
+
+private enum class PanelKey { Brush, Color, Layers, More }
+
+/** Indicator slot for "some brush" in the compact toolbar, where all brushes share one button. */
+private data object BrushSlot
+
+@Composable
+fun CanvasRoute(viewModel: CanvasViewModel, onBack: () -> Unit) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    CanvasScreen(state, viewModel, onBack)
+}
+
+@Composable
+private fun CanvasScreen(state: CanvasUiState, actions: CanvasViewModel, onBack: () -> Unit) {
+    val panels = remember { ExpandingPanelState() }
+    val summary = stringResource(R.string.canvas_summary, state.projectName, state.layers.size)
+
+    ExpandingPanelHost(panels, Modifier.fillMaxSize()) {
+        // Paper is light regardless of UI theme → system bar icons must be dark to stay visible.
+        DarkSystemBarIcons()
+        // The artwork surface. Phase 2/3 replaces this with the engine's camera-driven renderer.
+        PaperBackground(state.background, Modifier.fillMaxSize().semantics { contentDescription = summary })
+
+        AdaptiveBox(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(Spacing.chromeInset)) { layoutClass ->
+            AnimatedVisibility(
+                visible = !state.chromeHidden,
+                enter = fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()),
+                exit = fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
+            ) {
+                when (layoutClass) {
+                    LayoutClass.Compact -> CompactChrome(state, actions, panels, onBack)
+                    LayoutClass.Medium, LayoutClass.Expanded -> LargeChrome(state, actions, panels, onBack)
+                }
+            }
+            AnimatedVisibility(
+                visible = state.chromeHidden,
+                enter = fadeIn() + scaleIn(MaterialTheme.motionScheme.fastSpatialSpec()),
+                exit = fadeOut() + scaleOut(),
+                modifier = Modifier.align(Alignment.TopEnd),
+            ) {
+                FloatingChrome(shape = CircleShape) {
+                    ChromeIconButton(Icons.Rounded.Fullscreen, stringResource(R.string.canvas_show_ui), onClick = { actions.setChromeHidden(false) })
+                }
+            }
+        }
+    }
+}
+
+// ------------------------------------------------------------------------------------------------ tablet
+
+@Composable
+private fun LargeChrome(state: CanvasUiState, actions: CanvasViewModel, panels: ExpandingPanelState, onBack: () -> Unit) {
+    val railAlignment = if (state.handedness == Handedness.Right) Alignment.CenterStart else Alignment.CenterEnd
+    val panelSide = if (state.handedness == Handedness.Right) PanelPlacement.End else PanelPlacement.Start
+    Box(Modifier.fillMaxSize()) {
+        TitleIsland(state.projectName, onBack, Modifier.align(Alignment.TopStart))
+
+        FloatingChrome(Modifier.align(Alignment.TopEnd)) {
+            Row(Modifier.padding(horizontal = Spacing.xs), verticalAlignment = Alignment.CenterVertically) {
+                UndoRedo()
+                LayersButton(state, actions, panels, PanelPlacement.Below)
+                MoreButton(state, actions, panels, PanelPlacement.Below)
+            }
+        }
+
+        FloatingChrome(Modifier.align(railAlignment)) {
+            ToolIndicatorHost(selectedKey = state.tool, modifier = Modifier.padding(Spacing.s)) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(Spacing.xxs),
+            ) {
+                BrushKind.entries.forEach { kind ->
+                    ToolToggle(kind.icon, kind.label(), selected = state.tool == Tool.Brush(kind), onClick = { actions.selectTool(Tool.Brush(kind)) }, indicatorKey = Tool.Brush(kind))
+                }
+                ToolToggle(PenselIcons.Eraser, stringResource(R.string.tool_eraser), selected = state.tool == Tool.Eraser, onClick = { actions.selectTool(Tool.Eraser) }, indicatorKey = Tool.Eraser)
+                ToolToggle(PenselIcons.Lasso, stringResource(R.string.tool_lasso), selected = state.tool == Tool.Lasso, onClick = { actions.selectTool(Tool.Lasso) }, indicatorKey = Tool.Lasso)
+                HorizontalDivider(Modifier.padding(vertical = Spacing.xs).size(width = 28.dp, height = 1.dp))
+                BrushSettingsButton(state, actions, panels, panelSide, showPicker = false)
+                ColorButton(state, actions, panels, panelSide)
+            }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TitleIsland(name: String, onBack: () -> Unit, modifier: Modifier = Modifier) {
+    FloatingChrome(modifier) {
+        Row(Modifier.padding(start = Spacing.xs, end = Spacing.l), verticalAlignment = Alignment.CenterVertically) {
+            ChromeIconButton(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.canvas_back), onClick = onBack)
+            Text(
+                name,
+                style = MaterialTheme.typography.titleSmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.widthIn(max = 280.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun UndoRedo() {
+    // Enabled once the command history exists (phase 3). Shown disabled rather than hidden so layout is stable.
+    ChromeIconButton(Icons.AutoMirrored.Rounded.Undo, stringResource(R.string.canvas_undo), onClick = {}, enabled = false)
+    ChromeIconButton(Icons.AutoMirrored.Rounded.Redo, stringResource(R.string.canvas_redo), onClick = {}, enabled = false)
+}
+
+// ------------------------------------------------------------------------------------------------ phone
+
+@Composable
+private fun CompactChrome(state: CanvasUiState, actions: CanvasViewModel, panels: ExpandingPanelState, onBack: () -> Unit) {
+    Box(Modifier.fillMaxSize()) {
+        Row(Modifier.align(Alignment.TopStart), verticalAlignment = Alignment.CenterVertically) {
+            FloatingChrome(shape = CircleShape) {
+                ChromeIconButton(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.canvas_back), onClick = onBack)
+            }
+        }
+        FloatingChrome(Modifier.align(Alignment.TopEnd)) {
+            Row(Modifier.padding(horizontal = Spacing.xs), verticalAlignment = Alignment.CenterVertically) {
+                UndoRedo()
+                MoreButton(state, actions, panels, PanelPlacement.Below)
+            }
+        }
+        // Bottom toolbar sits in the thumb zone.
+        FloatingChrome(Modifier.align(Alignment.BottomCenter)) {
+            ToolIndicatorHost(
+                selectedKey = if (state.tool is Tool.Brush) BrushSlot else state.tool,
+                modifier = Modifier.padding(Spacing.s),
+            ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Spacing.xxs),
+            ) {
+                BrushSettingsButton(state, actions, panels, PanelPlacement.Above, showPicker = true, selected = state.tool is Tool.Brush, modifier = Modifier.toolIndicatorTarget(BrushSlot))
+                ToolToggle(PenselIcons.Eraser, stringResource(R.string.tool_eraser), selected = state.tool == Tool.Eraser, onClick = { actions.selectTool(Tool.Eraser) }, indicatorKey = Tool.Eraser)
+                ToolToggle(PenselIcons.Lasso, stringResource(R.string.tool_lasso), selected = state.tool == Tool.Lasso, onClick = { actions.selectTool(Tool.Lasso) }, indicatorKey = Tool.Lasso)
+                ColorButton(state, actions, panels, PanelPlacement.Above)
+                LayersButton(state, actions, panels, PanelPlacement.Above)
+            }
+            }
+        }
+    }
+}
+
+// ------------------------------------------------------------------------------------------------ shared buttons
+
+@Composable
+private fun BrushSettingsButton(
+    state: CanvasUiState,
+    actions: CanvasViewModel,
+    panels: ExpandingPanelState,
+    placement: PanelPlacement,
+    showPicker: Boolean,
+    selected: Boolean = false,
+    modifier: Modifier = Modifier,
+) {
+    val kind = state.activeBrush
+    val settings = state.activeBrushSettings
+    ExpandingToolButton(
+        key = PanelKey.Brush,
+        state = panels,
+        contentDescription = stringResource(R.string.brush_settings, kind.label()),
+        placement = placement,
+        selected = selected,
+        modifier = modifier,
+        panelContent = {
+            BrushPanel(
+                kind = kind,
+                settings = settings,
+                color = state.color,
+                showPicker = showPicker,
+                onPickBrush = { actions.selectTool(Tool.Brush(it)) },
+                onChange = { actions.updateBrush(kind, it) },
+            )
+        },
+    ) {
+        if (showPicker) {
+            Icon(kind.icon, contentDescription = null, modifier = Modifier.size(Targets.toolIcon))
+        } else {
+            // Size + opacity preview dot.
+            val dot = (6f + 20f * (settings.size / 120f).coerceIn(0f, 1f)).dp
+            Surface(shape = CircleShape, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = settings.opacity), modifier = Modifier.size(dot)) {}
+        }
+    }
+}
+
+@Composable
+private fun ColorButton(state: CanvasUiState, actions: CanvasViewModel, panels: ExpandingPanelState, placement: PanelPlacement) {
+    ExpandingToolButton(
+        key = PanelKey.Color,
+        state = panels,
+        contentDescription = stringResource(R.string.color_button, state.color.toHex()),
+        placement = placement,
+        panelContent = { ColorPanel(state.color, state.recentColors, onSelect = actions::selectColor) },
+    ) {
+        Surface(
+            shape = CircleShape,
+            color = state.color.toComposeColor(),
+            border = BorderStroke(2.dp, MaterialTheme.colorScheme.outlineVariant),
+            modifier = Modifier.size(30.dp),
+        ) {}
+    }
+}
+
+@Composable
+private fun LayersButton(state: CanvasUiState, actions: CanvasViewModel, panels: ExpandingPanelState, placement: PanelPlacement) {
+    ExpandingToolButton(
+        key = PanelKey.Layers,
+        state = panels,
+        contentDescription = stringResource(R.string.layers_title),
+        placement = placement,
+        panelMaxWidth = 320.dp,
+        panelContent = {
+            LayersPanel(
+                layers = state.layers,
+                active = state.activeLayer,
+                onSelect = { actions.selectLayer(it.id) },
+                onToggleVisible = { actions.toggleLayerVisibility(it.id) },
+                onAdd = actions::addLayer,
+            )
+        },
+    ) {
+        Icon(Icons.Rounded.Layers, contentDescription = null, modifier = Modifier.size(22.dp))
+    }
+}
+
+@Composable
+private fun MoreButton(state: CanvasUiState, actions: CanvasViewModel, panels: ExpandingPanelState, placement: PanelPlacement) {
+    ExpandingToolButton(
+        key = PanelKey.More,
+        state = panels,
+        contentDescription = stringResource(R.string.canvas_more),
+        placement = placement,
+        panelContent = {
+            MorePanel(
+                background = state.background,
+                handedness = state.handedness,
+                onBackground = actions::setBackground,
+                onHandedness = actions::setHandedness,
+                onHideChrome = {
+                    panels.close()
+                    actions.setChromeHidden(true)
+                },
+            )
+        },
+    ) {
+        Icon(Icons.Rounded.MoreHoriz, contentDescription = null, modifier = Modifier.size(22.dp))
+    }
+}
+

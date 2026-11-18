@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="gallery_title">Sketchbook</string>
+    <plurals name="gallery_drawing_count">
+        <item quantity="one">%d drawing</item>
+        <item quantity="other">%d drawings</item>
+    </plurals>
+    <plurals name="gallery_layer_count">
+        <item quantity="one">%d layer</item>
+        <item quantity="other">%d layers</item>
+    </plurals>
+    <string name="gallery_new_drawing">New drawing</string>
+    <string name="gallery_new_project_name">Sketch %d</string>
+    <string name="gallery_copy_suffix">(copy)</string>
+    <string name="gallery_open">Open</string>
+    <string name="gallery_just_now">Just now</string>
+    <string name="gallery_more_actions">More actions for %s</string>
+    <string name="gallery_rename">Rename</string>
+    <string name="gallery_duplicate">Duplicate</string>
+    <string name="gallery_delete">Delete</string>
+    <string name="gallery_deleted">Drawing deleted</string>
+    <string name="gallery_name">Name</string>
+    <string name="gallery_empty_title">Your sketchbook is empty</string>
+    <string name="gallery_empty_body">An endless canvas is waiting. Sketch, zoom, rearrange – every stroke stays editable.</string>
+    <string name="gallery_start_drawing">Start drawing</string>
+    <string name="action_undo">Undo</string>
+    <string name="action_save">Save</string>
+    <string name="action_cancel">Cancel</string>
+</resources>

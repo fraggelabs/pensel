@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="canvas_back">Tillbaka till skissboken</string>
+    <string name="canvas_undo">Ångra</string>
+    <string name="canvas_redo">Gör om</string>
+    <string name="canvas_more">Alternativ för arbetsytan</string>
+    <string name="canvas_show_ui">Visa verktyg</string>
+    <string name="canvas_summary">Ritning %1$s, %2$d lager</string>
+
+    <string name="brush_ink_pen">Bläckpenna</string>
+    <string name="brush_pencil">Blyertspenna</string>
+    <string name="brush_fineliner">Fineliner</string>
+    <string name="brush_marker">Markeringspenna</string>
+    <string name="brush_sketch">Skisspensel</string>
+    <string name="brush_settings">Inställningar för %s</string>
+    <string name="brush_size">Storlek</string>
+    <string name="brush_opacity">Opacitet</string>
+    <string name="brush_smoothing">Utjämning</string>
+    <string name="brush_pressure">Tryckkänslighet</string>
+
+    <string name="tool_eraser">Suddgummi</string>
+    <string name="tool_lasso">Markera</string>
+
+    <string name="color_title">Färg</string>
+    <string name="color_button">Färg %s</string>
+    <string name="color_palette">Palett</string>
+    <string name="color_recent">Senaste</string>
+
+    <string name="layers_title">Lager</string>
+    <string name="layers_add">Nytt lager</string>
+    <string name="layers_default_name">Lager %d</string>
+    <string name="layers_hide">Dölj lager</string>
+    <string name="layers_show">Visa lager</string>
+
+    <string name="more_background">Bakgrund</string>
+    <string name="more_handedness">Verktygspalett</string>
+    <string name="more_right_handed">Högerhänt</string>
+    <string name="more_left_handed">Vänsterhänt</string>
+    <string name="more_hide_ui">Dölj gränssnittet</string>
+    <string name="background_blank">Tom</string>
+    <string name="background_dots">Punkter</string>
+    <string name="background_grid">Rutnät</string>
+    <string name="background_lined">Linjerad</string>
+</resources>

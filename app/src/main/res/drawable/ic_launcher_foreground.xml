@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Pensel mark: one confident brush stroke that swells and tapers, ending in an ink dot. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FFFFF8F5"
+        android:pathData="M33,70C38,56 47,44 58,38C66,34 73,35 75,40C77,45 72,50 64,54C55,59 47,64 43,71C41,75 37,76 35,74C33,73 32,72 33,70Z" />
+    <path
+        android:fillColor="#FFFFDAD1"
+        android:pathData="M72,66m-5,0a5,5 0,1 1,10 0a5,5 0,1 1,-10 0" />
+</vector>

@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="gallery_title">Skissbok</string>
+    <plurals name="gallery_drawing_count">
+        <item quantity="one">%d ritning</item>
+        <item quantity="other">%d ritningar</item>
+    </plurals>
+    <plurals name="gallery_layer_count">
+        <item quantity="one">%d lager</item>
+        <item quantity="other">%d lager</item>
+    </plurals>
+    <string name="gallery_new_drawing">Ny ritning</string>
+    <string name="gallery_new_project_name">Skiss %d</string>
+    <string name="gallery_copy_suffix">(kopia)</string>
+    <string name="gallery_open">Öppna</string>
+    <string name="gallery_just_now">Nyss</string>
+    <string name="gallery_more_actions">Fler åtgärder för %s</string>
+    <string name="gallery_rename">Byt namn</string>
+    <string name="gallery_duplicate">Duplicera</string>
+    <string name="gallery_delete">Radera</string>
+    <string name="gallery_deleted">Ritningen raderades</string>
+    <string name="gallery_name">Namn</string>
+    <string name="gallery_empty_title">Din skissbok är tom</string>
+    <string name="gallery_empty_body">En oändlig arbetsyta väntar. Skissa, zooma, flytta om – varje penseldrag förblir redigerbart.</string>
+    <string name="gallery_start_drawing">Börja rita</string>
+    <string name="action_undo">Ångra</string>
+    <string name="action_save">Spara</string>
+    <string name="action_cancel">Avbryt</string>
+</resources>

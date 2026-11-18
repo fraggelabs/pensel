@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="canvas_back">Back to sketchbook</string>
+    <string name="canvas_undo">Undo</string>
+    <string name="canvas_redo">Redo</string>
+    <string name="canvas_more">Canvas options</string>
+    <string name="canvas_show_ui">Show tools</string>
+    <string name="canvas_summary">Drawing %1$s, %2$d layers</string>
+
+    <string name="brush_ink_pen">Ink pen</string>
+    <string name="brush_pencil">Pencil</string>
+    <string name="brush_fineliner">Fineliner</string>
+    <string name="brush_marker">Highlighter</string>
+    <string name="brush_sketch">Sketch brush</string>
+    <string name="brush_settings">%s settings</string>
+    <string name="brush_size">Size</string>
+    <string name="brush_opacity">Opacity</string>
+    <string name="brush_smoothing">Smoothing</string>
+    <string name="brush_pressure">Pressure sensitivity</string>
+
+    <string name="tool_eraser">Eraser</string>
+    <string name="tool_lasso">Select</string>
+
+    <string name="color_title">Colour</string>
+    <string name="color_button">Colour %s</string>
+    <string name="color_palette">Palette</string>
+    <string name="color_recent">Recent</string>
+
+    <string name="layers_title">Layers</string>
+    <string name="layers_add">New layer</string>
+    <string name="layers_default_name">Layer %d</string>
+    <string name="layers_hide">Hide layer</string>
+    <string name="layers_show">Show layer</string>
+
+    <string name="more_background">Background</string>
+    <string name="more_handedness">Tool palette</string>
+    <string name="more_right_handed">Right-handed</string>
+    <string name="more_left_handed">Left-handed</string>
+    <string name="more_hide_ui">Hide interface</string>
+    <string name="background_blank">Blank</string>
+    <string name="background_dots">Dots</string>
+    <string name="background_grid">Grid</string>
+    <string name="background_lined">Lined</string>
+</resources>

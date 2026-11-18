@@ -1,0 +1,318 @@
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
+
+package app.pensel.feature.canvas.ui
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.semantics.role
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.dp
+import app.pensel.core.designsystem.component.ToolToggle
+import app.pensel.core.designsystem.theme.Radii
+import app.pensel.core.designsystem.theme.Spacing
+import app.pensel.core.model.ArtColor
+import app.pensel.core.model.BrushKind
+import app.pensel.core.model.BrushSettings
+import app.pensel.core.model.CanvasBackground
+import app.pensel.core.model.Handedness
+import app.pensel.feature.canvas.LayerUi
+import app.pensel.feature.canvas.R
+import kotlin.math.PI
+import kotlin.math.ln
+import kotlin.math.exp
+import kotlin.math.sin
+
+private val PanelPadding = Spacing.l
+private val SwatchSize = 44.dp
+
+@Composable
+private fun PanelTitle(text: String) {
+    Text(text, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = Spacing.m))
+}
+
+@Composable
+private fun SectionLabel(text: String, value: String? = null) {
+    Row(Modifier.fillMaxWidth().padding(top = Spacing.s), verticalAlignment = Alignment.CenterVertically) {
+        Text(text, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+        if (value != null) Text(value, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+// ---------------------------------------------------------------- Brush
+
+/** Size slider is logarithmic: fine control for thin lines, still reaches broad strokes. */
+private val logMin = ln(BrushSettings.SizeRange.start)
+private val logMax = ln(BrushSettings.SizeRange.endInclusive)
+private fun sizeToSlider(size: Float) = (ln(size) - logMin) / (logMax - logMin)
+private fun sliderToSize(v: Float) = exp(logMin + v * (logMax - logMin))
+
+@Composable
+internal fun BrushPanel(
+    kind: BrushKind,
+    settings: BrushSettings,
+    color: ArtColor,
+    showPicker: Boolean,
+    onPickBrush: (BrushKind) -> Unit,
+    onChange: ((BrushSettings) -> BrushSettings) -> Unit,
+) {
+    Column(Modifier.padding(PanelPadding).verticalScroll(rememberScrollState())) {
+        PanelTitle(kind.label())
+        if (showPicker) {
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                BrushKind.entries.forEach { k ->
+                    ToolToggle(icon = k.icon, label = k.label(), selected = k == kind, onClick = { onPickBrush(k) })
+                }
+            }
+            Spacer(Modifier.height(Spacing.m))
+        }
+        BrushPreview(kind, settings, color)
+        SectionLabel(stringResource(R.string.brush_size), "%.1f".format(settings.size))
+        Slider(value = sizeToSlider(settings.size), onValueChange = { v -> onChange { it.copy(size = sliderToSize(v)) } })
+        SectionLabel(stringResource(R.string.brush_opacity), "${(settings.opacity * 100).toInt()} %")
+        Slider(value = settings.opacity, valueRange = 0.05f..1f, onValueChange = { v -> onChange { it.copy(opacity = v) } })
+        SectionLabel(stringResource(R.string.brush_smoothing), "${(settings.smoothing * 100).toInt()} %")
+        Slider(value = settings.smoothing, onValueChange = { v -> onChange { it.copy(smoothing = v) } })
+        Row(Modifier.fillMaxWidth().padding(top = Spacing.s), verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.brush_pressure), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+            Switch(checked = settings.pressureEnabled, onCheckedChange = { on -> onChange { it.copy(pressureEnabled = on) } })
+        }
+    }
+}
+
+/**
+ * Lightweight UI preview of the brush character. Phase 5 replaces this with a real Ink stroke rendered by the
+ * engine so the preview is pixel-identical to the canvas.
+ */
+@Composable
+private fun BrushPreview(kind: BrushKind, settings: BrushSettings, color: ArtColor) {
+    Surface(shape = RoundedCornerShape(Radii.m), color = PaperColor, modifier = Modifier.fillMaxWidth().height(72.dp)) {
+        Canvas(Modifier.fillMaxWidth().height(72.dp).semantics { contentDescription = "" }) {
+            val segments = 48
+            val inset = 20.dp.toPx()
+            val w = size.width - inset * 2
+            val baseWidth = (settings.size * density * 0.6f).coerceIn(0.75f, size.height * 0.6f)
+            val c = color.toComposeColor(settings.opacity)
+            val cap = if (kind == BrushKind.Marker) StrokeCap.Square else StrokeCap.Round
+            var prev = Offset(inset, size.height / 2)
+            for (i in 1..segments) {
+                val t = i / segments.toFloat()
+                val p = Offset(inset + w * t, size.height / 2 + sin(t * 2 * PI).toFloat() * size.height * 0.22f)
+                val pressure = if (settings.pressureEnabled) 0.35f + 0.65f * sin(t * PI).toFloat() else 1f
+                drawLine(c, prev, p, strokeWidth = baseWidth * pressure, cap = cap)
+                prev = p
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- Colour
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun ColorPanel(current: ArtColor, recent: List<ArtColor>, onSelect: (ArtColor) -> Unit) {
+    Column(Modifier.padding(PanelPadding)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Surface(shape = CircleShape, color = current.toComposeColor(), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), modifier = Modifier.size(40.dp)) {}
+            Spacer(Modifier.width(Spacing.m))
+            Column {
+                Text(stringResource(R.string.color_title), style = MaterialTheme.typography.titleMedium)
+                Text(current.toHex(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        SectionLabel(stringResource(R.string.color_palette))
+        Spacer(Modifier.height(Spacing.s))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.s), maxItemsInEachRow = 6) {
+            ArtColor.DefaultPalette.forEach { Swatch(it, selected = it == current, onClick = { onSelect(it) }) }
+        }
+        if (recent.isNotEmpty()) {
+            SectionLabel(stringResource(R.string.color_recent))
+            Spacer(Modifier.height(Spacing.s))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.s), maxItemsInEachRow = 6) {
+                recent.forEach { Swatch(it, selected = it == current, onClick = { onSelect(it) }) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Swatch(color: ArtColor, selected: Boolean, onClick: () -> Unit) {
+    val c = color.toComposeColor()
+    // Selected swatch morphs circle → soft square. The Surface(selected, onClick) overload clips the
+    // ripple/hover/focus indication to that shape.
+    val corner by animateDpAsState(
+        targetValue = if (selected) Radii.s else SwatchSize / 2,
+        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        label = "swatchCorner",
+    )
+    Surface(
+        selected = selected,
+        onClick = onClick,
+        shape = RoundedCornerShape(corner),
+        color = c,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier
+            .size(SwatchSize)
+            .semantics {
+                contentDescription = color.toHex()
+                role = Role.RadioButton
+            },
+    ) {
+        if (selected) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(Icons.Rounded.Check, contentDescription = null, tint = if (c.luminance() > 0.5f) Color.Black else Color.White)
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- Layers
+
+@Composable
+internal fun LayersPanel(
+    layers: List<LayerUi>,
+    active: Any?,
+    onSelect: (LayerUi) -> Unit,
+    onToggleVisible: (LayerUi) -> Unit,
+    onAdd: () -> Unit,
+) {
+    Column(Modifier.padding(vertical = PanelPadding)) {
+        Row(Modifier.padding(horizontal = PanelPadding), verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.layers_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            IconButton(onClick = onAdd) { Icon(Icons.Rounded.Add, contentDescription = stringResource(R.string.layers_add)) }
+        }
+        // Top layer first, like a stack of paper.
+        layers.asReversed().forEach { layer ->
+            val isActive = layer.id == active
+            Surface(
+                selected = isActive,
+                onClick = { onSelect(layer) },
+                color = if (isActive) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
+                shape = RoundedCornerShape(Radii.m),
+                modifier = Modifier
+                    .padding(horizontal = Spacing.s)
+                    .fillMaxWidth()
+                    .semantics { role = Role.RadioButton },
+            ) {
+                Row(Modifier.padding(start = Spacing.m), verticalAlignment = Alignment.CenterVertically) {
+                    Text(layer.name, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                    val visibilityLabel = stringResource(if (layer.visible) R.string.layers_hide else R.string.layers_show)
+                    IconButton(
+                        onClick = { onToggleVisible(layer) },
+                        modifier = Modifier.semantics { stateDescription = visibilityLabel },
+                    ) {
+                        Icon(if (layer.visible) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff, contentDescription = visibilityLabel)
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- More
+
+@Composable
+internal fun MorePanel(
+    background: CanvasBackground,
+    handedness: Handedness,
+    onBackground: (CanvasBackground) -> Unit,
+    onHandedness: (Handedness) -> Unit,
+    onHideChrome: () -> Unit,
+) {
+    Column(Modifier.padding(PanelPadding)) {
+        SectionLabel(stringResource(R.string.more_background))
+        Spacer(Modifier.height(Spacing.s))
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            val options = CanvasBackground.entries
+            options.forEachIndexed { i, option ->
+                SegmentedButton(
+                    selected = option == background,
+                    onClick = { onBackground(option) },
+                    shape = SegmentedButtonDefaults.itemShape(i, options.size),
+                    label = { Text(option.label(), maxLines = 1) },
+                )
+            }
+        }
+        SectionLabel(stringResource(R.string.more_handedness))
+        Spacer(Modifier.height(Spacing.s))
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            val options = Handedness.entries
+            options.forEachIndexed { i, option ->
+                SegmentedButton(
+                    selected = option == handedness,
+                    onClick = { onHandedness(option) },
+                    shape = SegmentedButtonDefaults.itemShape(i, options.size),
+                    label = { Text(stringResource(if (option == Handedness.Right) R.string.more_right_handed else R.string.more_left_handed)) },
+                )
+            }
+        }
+        HorizontalDivider(Modifier.padding(vertical = Spacing.m))
+        Surface(
+            onClick = onHideChrome,
+            shape = RoundedCornerShape(Radii.m),
+            color = Color.Transparent,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Row(Modifier.padding(Spacing.m), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.VisibilityOff, contentDescription = null)
+                Spacer(Modifier.width(Spacing.m))
+                Text(stringResource(R.string.more_hide_ui), style = MaterialTheme.typography.bodyLarge)
+            }
+        }
+    }
+}
+
+@Composable
+private fun CanvasBackground.label(): String = stringResource(
+    when (this) {
+        CanvasBackground.Blank -> R.string.background_blank
+        CanvasBackground.Dots -> R.string.background_dots
+        CanvasBackground.Grid -> R.string.background_grid
+        CanvasBackground.Lined -> R.string.background_lined
+    },
+)
