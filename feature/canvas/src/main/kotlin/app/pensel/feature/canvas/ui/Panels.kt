@@ -106,6 +106,8 @@ import kotlin.math.sin
 
 private val PanelPadding = Spacing.l
 private val SwatchSize = 44.dp
+/** Background for previews of very light colours. */
+private val PreviewSlate = Color(0xFF3A3836)
 
 @Composable
 private fun PanelTitle(text: String) {
@@ -166,7 +168,9 @@ internal fun BrushPanel(
 /** The brush as the canvas will draw it: a real Ink stroke on a piece of paper. */
 @Composable
 private fun BrushPreview(kind: BrushKind, settings: BrushSettings, color: ArtColor) {
-    Surface(shape = RoundedCornerShape(Radii.m), color = PaperColor, modifier = Modifier.fillMaxWidth().height(72.dp)) {
+    // Light ink (white, pale yellow …) would vanish on the paper: show it on a dark slate instead.
+    val background = if (color.toComposeColor().luminance() > 0.8f) PreviewSlate else PaperColor
+    Surface(shape = RoundedCornerShape(Radii.m), color = background, modifier = Modifier.fillMaxWidth().height(72.dp)) {
         InkBrushPreview(BrushSpec.of(kind, settings, color, zoom = 1f), Modifier.fillMaxWidth().height(72.dp))
     }
 }
