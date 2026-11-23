@@ -13,6 +13,7 @@ import app.pensel.core.model.PolygonMask
 import app.pensel.core.model.Affine2D
 import app.pensel.core.model.LayerId
 import app.pensel.core.model.LayerRecord
+import app.pensel.core.model.ObjectIdGenerator
 
 /**
  * One vector stroke. Ink geometry is in *local* float coordinates; [originX]/[originY] place it in the
@@ -170,7 +171,8 @@ class Layer internal constructor(val id: LayerId, val number: Int) {
 class SketchDocument {
     private val layerList = ArrayList<Layer>()
     private val order = ArrayList<StrokeObject>()
-    private var nextId = 1L
+    /** Stroke ids: unique across devices (for sync) and in creation order (= stacking order). Thread-safe. */
+    val ids = ObjectIdGenerator()
     private var nextBatch = 1L
     private var nextLayerNumber = 1
 
@@ -204,7 +206,7 @@ class SketchDocument {
 
     init { addLayer(newLayer(), 0) }
 
-    fun newId() = nextId++
+    fun newId(): Long = ids.next()
 
     fun layer(id: LayerId): Layer? = layerList.firstOrNull { it.id == id }
 
@@ -217,7 +219,7 @@ class SketchDocument {
     fun add(obj: StrokeObject) {
         val layer = layer(obj.layer) ?: layerList.last()
         insertSorted(order, obj)
-        if (obj.id >= nextId) nextId = obj.id + 1
+        ids.observe(obj.id)
         val batches = layer.batches
         val target = when {
             batches.isEmpty() -> null
@@ -458,7 +460,7 @@ class SketchDocument {
     fun restore(layers: List<LayerRecord>, strokes: List<StrokeObject>) {
         for (layer in layerList) layer.batches.forEach { it.release() }
         layerList.clear(); order.clear()
-        nextId = 1L
+        ids.reset()
         if (layers.isEmpty()) {
             nextLayerNumber = 1
             layerList += newLayer()

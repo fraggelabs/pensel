@@ -23,6 +23,8 @@ import java.io.IOException
  * - `layers`: one row per layer with its position; `blend_mode` and `locked` are reserved for later versions.
  * - `objects`: one row per stroke: placement, brush (JSON), Ink epsilon and the encoded pen input. `kind` and
  *   `group_id` are reserved for other object types and groups.
+ * - Since version 2 (sync preparation): `modified` on objects and layers, and `tombstones` for deleted objects
+ *   (`o:<id>`) and layers (`l:<id>`), so two copies of a drawing can be merged object by object.
  *
  * Saves are transactions that touch only the changed rows, so a large drawing is never rewritten as a whole, and a
  * crash mid-save leaves the previous state (SQLite's journal rolls the transaction back).
@@ -82,6 +84,13 @@ internal class DocumentFile(val file: File) {
                         t_x REAL NOT NULL, t_y REAL NOT NULL,
                         brush TEXT NOT NULL, epsilon REAL NOT NULL, inputs BLOB NOT NULL)""",
                 )
+            }
+            if (version < 2) {
+                // Sync preparation: when each object and layer last changed, and what was deleted, so two copies of
+                // a drawing can be merged object by object instead of one overwriting the other.
+                db.execSQL("ALTER TABLE objects ADD COLUMN modified INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE layers ADD COLUMN modified INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("CREATE TABLE tombstones (key TEXT PRIMARY KEY NOT NULL, deleted_at INTEGER NOT NULL)")
             }
             db.version = Version
             db.setTransactionSuccessful()
@@ -151,53 +160,94 @@ internal class DocumentFile(val file: File) {
 
     // ----------------------------------------------------------------------------------------------- write
 
-    fun write(changes: DocumentChanges) = use { db -> write(db, changes) }
+    /** Writes [changes] in one transaction; [now] stamps what changed (and what was deleted) for sync. */
+    fun write(changes: DocumentChanges, now: Long) = use { db -> write(db, changes, now) }
 
-    fun write(db: SQLiteDatabase, changes: DocumentChanges) {
+    fun write(db: SQLiteDatabase, changes: DocumentChanges, now: Long) {
         db.beginTransaction()
         try {
-            if (changes.fullRewrite) db.execSQL("DELETE FROM objects")
-            if (changes.deletedIds.isNotEmpty()) {
-                db.compileStatement("DELETE FROM objects WHERE id = ?").use { st ->
-                    for (id in changes.deletedIds) { st.bindLong(1, id); st.executeUpdateDelete() }
+            val deleted = LinkedHashSet<Long>(changes.deletedIds)
+            if (changes.fullRewrite) {
+                // Everything stored that is not in the rewrite was deleted.
+                val keep = changes.upserts.mapTo(HashSet()) { it.id }
+                db.rawQuery("SELECT id FROM objects", null).use { c -> while (c.moveToNext()) c.getLong(0).let { if (it !in keep) deleted += it } }
+            }
+            if (deleted.isNotEmpty()) {
+                db.compileStatement("DELETE FROM objects WHERE id = ?").use { del ->
+                    db.compileStatement("INSERT OR REPLACE INTO tombstones (key, deleted_at) VALUES (?, ?)").use { tomb ->
+                        for (id in deleted) {
+                            del.bindLong(1, id); del.executeUpdateDelete()
+                            tomb.bindString(1, objectKey(id)); tomb.bindLong(2, now); tomb.executeInsert()
+                        }
+                    }
                 }
             }
             if (changes.upserts.isNotEmpty()) {
                 db.compileStatement(
-                    "INSERT OR REPLACE INTO objects (id, layer_id, kind, origin_x, origin_y, t_a, t_b, t_c, t_d, t_x, t_y, brush, epsilon, inputs) " +
-                        "VALUES (?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    "INSERT OR REPLACE INTO objects (id, layer_id, kind, origin_x, origin_y, t_a, t_b, t_c, t_d, t_x, t_y, brush, epsilon, inputs, modified) " +
+                        "VALUES (?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 ).use { st ->
-                    for (s in changes.upserts) {
-                        st.clearBindings()
-                        st.bindLong(1, s.id)
-                        st.bindString(2, s.layerId.value)
-                        st.bindDouble(3, s.originX); st.bindDouble(4, s.originY)
-                        val t = s.transform
-                        st.bindDouble(5, t.a); st.bindDouble(6, t.b); st.bindDouble(7, t.c); st.bindDouble(8, t.d)
-                        st.bindDouble(9, t.tx); st.bindDouble(10, t.ty)
-                        st.bindString(11, BrushSpecJson.encode(s.spec))
-                        st.bindDouble(12, s.epsilon.toDouble())
-                        st.bindBlob(13, s.inputs)
-                        st.executeInsert()
+                    // An object brought back (undo of a delete) is no longer deleted.
+                    db.compileStatement("DELETE FROM tombstones WHERE key = ?").use { untomb ->
+                        for (s in changes.upserts) {
+                            st.clearBindings()
+                            st.bindLong(1, s.id)
+                            st.bindString(2, s.layerId.value)
+                            st.bindDouble(3, s.originX); st.bindDouble(4, s.originY)
+                            val t = s.transform
+                            st.bindDouble(5, t.a); st.bindDouble(6, t.b); st.bindDouble(7, t.c); st.bindDouble(8, t.d)
+                            st.bindDouble(9, t.tx); st.bindDouble(10, t.ty)
+                            st.bindString(11, BrushSpecJson.encode(s.spec))
+                            st.bindDouble(12, s.epsilon.toDouble())
+                            st.bindBlob(13, s.inputs)
+                            st.bindLong(14, now)
+                            st.executeInsert()
+                            untomb.bindString(1, objectKey(s.id)); untomb.executeUpdateDelete()
+                        }
                     }
                 }
             }
-            changes.layers?.let { layers ->
-                db.execSQL("DELETE FROM layers")
-                db.compileStatement("INSERT INTO layers (id, position, number, name, visible, opacity) VALUES (?, ?, ?, ?, ?, ?)").use { st ->
-                    layers.forEachIndexed { i, l ->
-                        st.clearBindings()
-                        st.bindString(1, l.id.value); st.bindLong(2, i.toLong()); st.bindLong(3, l.number.toLong())
-                        if (l.name == null) st.bindNull(4) else st.bindString(4, l.name)
-                        st.bindLong(5, if (l.visible) 1 else 0); st.bindDouble(6, l.opacity.toDouble())
-                        st.executeInsert()
-                    }
-                }
-            }
+            changes.layers?.let { writeLayers(db, it, now) }
             changes.meta?.let { writeMeta(db, it) }
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()
+        }
+    }
+
+    /**
+     * Replaces the layer list. Only layers that actually changed (or moved) get a new modification time; removed
+     * layers leave a tombstone.
+     */
+    private fun writeLayers(db: SQLiteDatabase, layers: List<LayerRecord>, now: Long) {
+        class Row(val record: LayerRecord, val position: Int, val modified: Long)
+        val before = HashMap<String, Row>()
+        db.rawQuery("SELECT id, number, name, visible, opacity, position, modified FROM layers", null).use { c ->
+            while (c.moveToNext()) {
+                val r = LayerRecord(LayerId(c.getString(0)), c.getInt(1), if (c.isNull(2)) null else c.getString(2), c.getInt(3) != 0, c.getFloat(4))
+                before[r.id.value] = Row(r, c.getInt(5), c.getLong(6))
+            }
+        }
+        db.execSQL("DELETE FROM layers")
+        db.compileStatement("INSERT INTO layers (id, position, number, name, visible, opacity, modified) VALUES (?, ?, ?, ?, ?, ?, ?)").use { st ->
+            db.compileStatement("DELETE FROM tombstones WHERE key = ?").use { untomb ->
+                layers.forEachIndexed { i, l ->
+                    val old = before.remove(l.id.value)
+                    val unchanged = old != null && old.record == l && old.position == i
+                    st.clearBindings()
+                    st.bindString(1, l.id.value); st.bindLong(2, i.toLong()); st.bindLong(3, l.number.toLong())
+                    if (l.name == null) st.bindNull(4) else st.bindString(4, l.name)
+                    st.bindLong(5, if (l.visible) 1 else 0); st.bindDouble(6, l.opacity.toDouble())
+                    st.bindLong(7, if (unchanged) old!!.modified else now)
+                    st.executeInsert()
+                    untomb.bindString(1, layerKey(l.id.value)); untomb.executeUpdateDelete()
+                }
+            }
+        }
+        if (before.isNotEmpty()) {
+            db.compileStatement("INSERT OR REPLACE INTO tombstones (key, deleted_at) VALUES (?, ?)").use { tomb ->
+                for (id in before.keys) { tomb.bindString(1, layerKey(id)); tomb.bindLong(2, now); tomb.executeInsert() }
+            }
         }
     }
 
@@ -240,12 +290,15 @@ internal class DocumentFile(val file: File) {
     }
 
     companion object {
-        const val Version = 1
+        const val Version = 2
         private const val Tag = "PenselStorage"
         private const val KeyName = "name"
         private const val KeyCamera = "camera"
         private const val KeyBackground = "background"
         private const val KeyActiveLayer = "active_layer"
+
+        fun objectKey(id: Long) = "o:$id"
+        fun layerKey(id: String) = "l:$id"
 
         /** Reads [main], falling back to [backup] if it is damaged (see [LoadOutcome]). */
         fun load(main: File, backup: File, now: Long): StoredDocument {

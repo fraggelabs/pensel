@@ -11,7 +11,6 @@ import androidx.compose.ui.viewinterop.AndroidView
 import app.pensel.core.model.LayerId
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Handle the UI uses to talk to the drawing surface (undo, camera commands, debug actions) and to observe it.
@@ -86,10 +85,10 @@ class SketchController(val session: SketchSession) {
         val v = view ?: return
         busy = true
         try {
-            val ids = AtomicLong(1_000_000_000L + v.document.strokeCount)
+            val ids = v.document.ids
             val t0 = SystemClock.elapsedRealtimeNanos()
             val (objs, extent) = withContext(Dispatchers.Default) {
-                SyntheticStrokes.generate(count, session.activeLayer, seed = v.document.strokeCount + 1) { ids.incrementAndGet() }
+                SyntheticStrokes.generate(count, session.activeLayer, seed = v.document.strokeCount + 1) { ids.next() }
             }
             v.addSynthetic(objs, extent, (SystemClock.elapsedRealtimeNanos() - t0) / 1e6)
         } finally {
