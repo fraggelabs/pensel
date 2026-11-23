@@ -17,6 +17,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -42,7 +45,7 @@ fun <T : Any> ChoiceGroup(
     modifier: Modifier = Modifier,
 ) {
     val trackShape = RoundedCornerShape(OptionHeight / 2 + TrackInset)
-    Surface(shape = trackShape, color = MaterialTheme.colorScheme.surfaceContainerHighest, modifier = modifier.fillMaxWidth()) {
+    Surface(shape = trackShape, color = TrackColors.track, modifier = modifier.fillMaxWidth()) {
         ToolIndicatorHost(
             selectedKey = selected,
             modifier = Modifier.padding(TrackInset),
@@ -80,4 +83,21 @@ fun <T : Any> ChoiceGroup(
             }
         }
     }
+}
+
+/**
+ * Background of choice tracks and setting rows inside panels. In dark theme the highest surface tone stands out
+ * clearly; in light theme the surface tones are only a few percent apart, so the track is a light grey wash of the
+ * text colour instead, which reads as a recessed well on any light panel or dialog.
+ */
+object TrackColors {
+    val track: Color
+        @Composable get() {
+            val scheme = MaterialTheme.colorScheme
+            return if (scheme.surface.luminance() > 0.5f) {
+                scheme.onSurface.copy(alpha = 0.08f).compositeOver(scheme.surfaceContainer)
+            } else {
+                scheme.surfaceContainerHighest
+            }
+        }
 }

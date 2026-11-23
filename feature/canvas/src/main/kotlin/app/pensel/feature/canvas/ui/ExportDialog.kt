@@ -28,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.pensel.core.designsystem.component.ChoiceGroup
+import app.pensel.core.designsystem.component.TrackColors
 import app.pensel.core.designsystem.theme.Spacing
 import app.pensel.core.model.ExportArea
 import app.pensel.core.model.ExportFormat
@@ -72,7 +73,7 @@ internal fun ExportDialog(
                 val pngOnly = options.format == ExportFormat.Png
                 Surface(
                     shape = RoundedCornerShape(26.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    color = TrackColors.track,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Row(

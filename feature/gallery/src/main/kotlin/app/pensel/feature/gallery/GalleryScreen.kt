@@ -86,6 +86,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.pensel.core.designsystem.icon.PenselIcons
 import app.pensel.core.designsystem.component.ThemeMenuButton
+import app.pensel.core.designsystem.component.SelectionColors
 import app.pensel.core.designsystem.theme.Radii
 import app.pensel.core.designsystem.theme.Spacing
 import app.pensel.core.model.ProjectId
@@ -169,6 +170,9 @@ fun GalleryScreen(
                     icon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
                     text = { Text(stringResource(R.string.gallery_new_drawing)) },
                     shape = RoundedCornerShape(Radii.l),
+                    // The app's one accent (the same as selections and "Start drawing"), not M3's tonal default.
+                    containerColor = SelectionColors.container,
+                    contentColor = SelectionColors.content,
                 )
             }
         },
