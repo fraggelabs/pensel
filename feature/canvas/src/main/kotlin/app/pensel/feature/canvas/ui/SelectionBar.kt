@@ -37,7 +37,9 @@ import androidx.compose.ui.unit.dp
 import app.pensel.core.designsystem.component.ChromeIconButton
 import app.pensel.core.designsystem.component.ExpandingPanelState
 import app.pensel.core.designsystem.component.ExpandingToolButton
-import app.pensel.core.designsystem.component.FloatingChrome
+import app.pensel.core.designsystem.component.ToolGroup
+import app.pensel.core.designsystem.theme.ChromeMetrics
+import app.pensel.core.designsystem.theme.Targets
 import app.pensel.core.designsystem.component.PanelPlacement
 import app.pensel.core.designsystem.theme.Spacing
 import app.pensel.core.engine.SelectionInfo
@@ -87,26 +89,25 @@ internal fun SelectionBar(
                 exit = fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()) + scaleOut(targetScale = 0.9f),
             ) {
                 val placement = if (below) PanelPlacement.Below else PanelPlacement.Above
-                FloatingChrome {
-                    Row(Modifier.padding(horizontal = Spacing.xs), verticalAlignment = Alignment.CenterVertically) {
-                        ChromeIconButton(Icons.Rounded.ContentCopy, stringResource(R.string.selection_duplicate), onClick = onDuplicate)
-                        ExpandingToolButton(
-                            key = SelectionPanel.Color,
-                            state = panels,
-                            contentDescription = stringResource(R.string.selection_color),
-                            placement = placement,
-                            panelContent = { ColorPanel(color, recentColors, onSelect = { onColor(it); panels.close() }) },
-                        ) { Icon(Icons.Rounded.Palette, contentDescription = null, modifier = Modifier.size(22.dp)) }
-                        ExpandingToolButton(
-                            key = SelectionPanel.Width,
-                            state = panels,
-                            contentDescription = stringResource(R.string.selection_width),
-                            placement = placement,
-                            panelMaxWidth = 320.dp,
-                            panelContent = { WidthPanel(onWidth, onWidthDone) },
-                        ) { Icon(Icons.Rounded.LineWeight, contentDescription = null, modifier = Modifier.size(22.dp)) }
-                        ChromeIconButton(Icons.Rounded.Delete, stringResource(R.string.selection_delete), onClick = onDelete)
-                    }
+                // A standard tool group: same padding as every bar, and an open panel's button carries the indicator.
+                ToolGroup(selectedKey = panels.openKey) {
+                    ChromeIconButton(Icons.Rounded.ContentCopy, stringResource(R.string.selection_duplicate), onClick = onDuplicate, size = Targets.tool)
+                    ExpandingToolButton(
+                        key = SelectionPanel.Color,
+                        state = panels,
+                        contentDescription = stringResource(R.string.selection_color),
+                        placement = placement,
+                        panelContent = { ColorPanel(color, recentColors, onSelect = { onColor(it); panels.close() }) },
+                    ) { Icon(Icons.Rounded.Palette, contentDescription = null, modifier = Modifier.size(22.dp)) }
+                    ExpandingToolButton(
+                        key = SelectionPanel.Width,
+                        state = panels,
+                        contentDescription = stringResource(R.string.selection_width),
+                        placement = placement,
+                        panelMaxWidth = 320.dp,
+                        panelContent = { WidthPanel(onWidth, onWidthDone) },
+                    ) { Icon(Icons.Rounded.LineWeight, contentDescription = null, modifier = Modifier.size(22.dp)) }
+                    ChromeIconButton(Icons.Rounded.Delete, stringResource(R.string.selection_delete), onClick = onDelete, size = Targets.tool)
                 }
             }
         },
@@ -154,6 +155,6 @@ private fun WidthPanel(onWidth: (Float) -> Unit, onDone: () -> Unit) {
     }
 }
 
-private val BarHeight = 56.dp
+private val BarHeight = Targets.tool + ChromeMetrics.inset * 2
 private const val MinFactor = 0.25f
 private const val MaxFactor = 4f

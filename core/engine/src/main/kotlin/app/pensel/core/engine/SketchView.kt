@@ -38,6 +38,8 @@ import app.pensel.core.model.Affine2D
 import app.pensel.core.model.SelectionFrame
 import app.pensel.core.model.SelectionGestures
 import app.pensel.core.model.SelectionShape
+import app.pensel.core.model.SideButtonAction
+import app.pensel.core.model.LayerId
 import android.view.KeyEvent
 import kotlin.math.PI
 import kotlin.math.abs
@@ -60,6 +62,12 @@ data class SelectionInfo(val count: Int, val left: Float, val top: Float, val ri
 
 /** Whether undo/redo can do anything right now (drives the buttons' enabled state). */
 data class HistoryState(val canUndo: Boolean = false, val canRedo: Boolean = false)
+
+/** One layer as the UI shows it. [name] is null until the user names it; the UI then shows "Layer [number]". */
+data class LayerInfo(val id: LayerId, val number: Int, val name: String?, val visible: Boolean, val opacity: Float, val strokes: Int)
+
+/** The layer stack, top last, and the layer new strokes go to. */
+data class LayersState(val layers: List<LayerInfo> = emptyList(), val active: LayerId? = null)
 
 data class SketchStats(
     val strokes: Int = 0,
@@ -108,6 +116,9 @@ class SketchView(context: Context, private val session: SketchSession) : FrameLa
     /** Zoom (percent) and rotation (degrees) for the UI's zoom indicator; called only when the rounded values change. */
     var onView: (ViewInfo) -> Unit = {}
     var onHistory: (HistoryState) -> Unit = {}
+    var onLayers: (LayersState) -> Unit = {}
+    /** A colour picked with the pen button (eyedropper), as opaque ARGB. */
+    var onColorPicked: (Int) -> Unit = {}
     /** Where the selection is on screen (for the action bar), or null when nothing is selected. */
     var onSelection: (SelectionInfo?) -> Unit = {}
     private var stats = SketchStats()
@@ -129,14 +140,14 @@ class SketchView(context: Context, private val session: SketchSession) : FrameLa
 
     // ------------------------------------------------------------------------------------------ input state
 
-    private enum class Mode { Idle, Drawing, Navigating, Erasing, Lasso, Transforming }
+    private enum class Mode { Idle, Drawing, Navigating, Erasing, Lasso, Transforming, Picking }
     private var mode = Mode.Idle
     private var drawPointer = -1
     private var drawIsStylus = false
     private var drawStartTime = 0L
     private var strokeId: InProgressStrokeId? = null
     /** World origin and brush of each wet stroke, needed when Ink hands it back as finished. */
-    private class PendingStroke(val originX: Double, val originY: Double, val spec: BrushSpec)
+    private class PendingStroke(val originX: Double, val originY: Double, val spec: BrushSpec, val layer: LayerId)
     private val pending = HashMap<InProgressStrokeId, PendingStroke>()
 
     /** Once a stylus has been seen, fingers navigate instead of drawing (Concepts-style default). */
@@ -211,6 +222,7 @@ class SketchView(context: Context, private val session: SketchSession) : FrameLa
         }
         dry.invalidate()
         onHistory(HistoryState(history.canUndo, history.canRedo))
+        publishLayers()
         publish()
     }
 
@@ -229,7 +241,7 @@ class SketchView(context: Context, private val session: SketchSession) : FrameLa
         val added = ArrayList<StrokeObject>(strokes.size)
         for ((id, stroke) in strokes) {
             val p = pending.remove(id) ?: continue
-            added += StrokeObject(document.newId(), p.originX, p.originY, stroke, p.spec)
+            added += StrokeObject(document.newId(), p.originX, p.originY, stroke, p.spec, p.layer)
         }
         if (added.isNotEmpty()) history.execute(AddStrokes(document, added))
         // Same frame: dry view draws the new strokes, wet view drops them → no flicker on hand-off.
@@ -250,12 +262,23 @@ class SketchView(context: Context, private val session: SketchSession) : FrameLa
         val isStylus = tool == MotionEvent.TOOL_TYPE_STYLUS || tool == MotionEvent.TOOL_TYPE_ERASER
         val isMouse = tool == MotionEvent.TOOL_TYPE_MOUSE
         val now = SystemClock.uptimeMillis()
-        if (isStylus) { lastStylusTime = now; if (fingerDraws) { fingerDraws = false; publish() } }
+        // The first stylus touch switches fingers to navigation – unless the user chose a finger mode themselves.
+        if (isStylus) { lastStylusTime = now; if (fingerDraws && !session.fingerModeChosen) { fingerDraws = false; publish() } }
 
         when (action) {
+            // Eyedropper: the next touch picks a colour instead of drawing, and the rest of that gesture is ignored.
+            MotionEvent.ACTION_DOWN if eyedropper != null -> {
+                val inv = camera.localFromScreen()
+                val sx = ev.getX(index).toDouble(); val sy = ev.getY(index).toDouble()
+                val hit = document.topmostAt(inv.mapX(sx, sy), inv.mapY(sx, sy), TapHitDp * density / camera.scale)
+                val callback = eyedropper; eyedropper = null
+                mode = Mode.Picking
+                callback?.invoke(hit?.spec?.argb?.or(0xFF000000.toInt()))
+            }
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
                 if (action == MotionEvent.ACTION_DOWN) { requestUnbufferedDispatch(ev); cancelAnimation() }
                 when {
+                    mode == Mode.Picking -> Unit
                     // Mouse: right or middle drag pans.
                     isMouse && (ev.isButtonPressed(MotionEvent.BUTTON_SECONDARY) || ev.isButtonPressed(MotionEvent.BUTTON_TERTIARY)) ->
                         if (mode == Mode.Idle) startNavigation(ev)
@@ -295,6 +318,7 @@ class SketchView(context: Context, private val session: SketchSession) : FrameLa
                 Mode.Lasso -> extendLasso(ev)
                 Mode.Navigating -> navigate(ev)
                 Mode.Transforming -> updateTransform(ev)
+                Mode.Picking -> Unit
                 Mode.Idle -> Unit
             }
             MotionEvent.ACTION_POINTER_UP, MotionEvent.ACTION_UP -> {
@@ -333,17 +357,26 @@ class SketchView(context: Context, private val session: SketchSession) : FrameLa
         drawIsStylus = stylus
         drawStartTime = SystemClock.uptimeMillis()
         val sideButton = ev.isButtonPressed(MotionEvent.BUTTON_STYLUS_PRIMARY) || ev.getToolType(index) == MotionEvent.TOOL_TYPE_ERASER
-        val handle = if (sideButton) null else handleAt(ev.getX(index).toDouble(), ev.getY(index).toDouble())
+        // Holding the pen's button swaps in another tool for this stroke (set in the ⋯ menu); Off ignores the button.
+        val side = if (sideButton) config.tools.sideButton.takeIf { it != SideButtonAction.Off } else null
+        val handle = if (side != null) null else handleAt(ev.getX(index).toDouble(), ev.getY(index).toDouble())
         when {
+            side == SideButtonAction.Eyedropper -> {
+                val inv = camera.localFromScreen()
+                val sx = ev.getX(index).toDouble(); val sy = ev.getY(index).toDouble()
+                mode = Mode.Picking
+                document.topmostAt(inv.mapX(sx, sy), inv.mapY(sx, sy), TapHitDp * density / camera.scale)
+                    ?.let { onColorPicked(it.spec.argb or 0xFF000000.toInt()) }
+            }
             handle != null -> beginTransform(ev, index, handle)
-            sideButton || config.tool is Tool.Eraser -> {
+            side == SideButtonAction.Eraser || (side == null && config.tool is Tool.Eraser) -> {
                 mode = Mode.Erasing
                 val inv = camera.localFromScreen()
                 val x = ev.getX(index).toDouble(); val y = ev.getY(index).toDouble()
                 lastEraseX = inv.mapX(x, y); lastEraseY = inv.mapY(x, y)
                 erase(ev)
             }
-            config.tool is Tool.Lasso -> {
+            side == SideButtonAction.Select || (side == null && config.tool is Tool.Lasso) -> {
                 mode = Mode.Lasso
                 lassoN = 0; lassoPath.reset()
                 lassoStartX = ev.getX(index); lassoStartY = ev.getY(index)
@@ -362,10 +395,11 @@ class SketchView(context: Context, private val session: SketchSession) : FrameLa
         val ox = inv.mapX(sx, sy); val oy = inv.mapY(sx, sy)
         camera.localFromScreen(ox, oy).toMatrixValues(values)
         motionToLocal.setValues(values)
+        ensureActiveLayerVisible()
         val spec = BrushSpec.of(config.brush, config.settings, config.color, zoom = camera.zoom.toFloat())
         val brush = BrushCatalog.brush(spec, zoom = camera.zoom.toFloat(), density = density.toFloat())
         val id = wet.startStroke(ev, drawPointer, brush, motionToLocal, identity)
-        pending[id] = PendingStroke(ox, oy, spec)
+        pending[id] = PendingStroke(ox, oy, spec, session.activeLayer)
         strokeId = id
     }
 
@@ -589,7 +623,7 @@ class SketchView(context: Context, private val session: SketchSession) : FrameLa
             // A tap: pick the topmost stroke under the pen.
             val inv = camera.localFromScreen()
             val x = inv.mapX(lassoStartX.toDouble(), lassoStartY.toDouble()); val y = inv.mapY(lassoStartX.toDouble(), lassoStartY.toDouble())
-            listOfNotNull(document.hitTest(x, y, x, y, TapHitDp * density / camera.scale).maxByOrNull { it.id })
+            listOfNotNull(document.topmostAt(x, y, TapHitDp * density / camera.scale))
         } else {
             document.lasso(lassoXs, lassoYs, lassoN, threshold = config.tools.lassoMode.coverage)
         }
@@ -729,7 +763,95 @@ class SketchView(context: Context, private val session: SketchSession) : FrameLa
         if (info != lastSelectionInfo) { lastSelectionInfo = info; onSelection(info) }
     }
 
+    // ------------------------------------------------------------------------------------------------ layers
+
+    private var lastLayers: LayersState? = null
+
+    /** Tells the UI about the layer stack (after any command, and after a layer is picked). */
+    private fun publishLayers() {
+        if (document.layer(session.activeLayer) == null) session.activeLayer = document.layers.last().id
+        val state = LayersState(
+            layers = document.layers.map { LayerInfo(it.id, it.number, it.name, it.visible, it.opacity, it.strokeCount) },
+            active = session.activeLayer,
+        )
+        if (state != lastLayers) { lastLayers = state; onLayers(state) }
+    }
+
+    private fun props(layer: Layer) = LayerProps.Props(layer.name, layer.visible, layer.opacity)
+
+    /** A new layer right above the active one, which becomes active. */
+    fun addLayer() {
+        if (mode == Mode.Transforming) return
+        val index = document.layers.indexOfFirst { it.id == session.activeLayer } + 1
+        val layer = document.newLayer()
+        session.activeLayer = layer.id
+        history.execute(AddLayer(document, layer, index))
+    }
+
+    /** Deletes a layer and its strokes (undoable). The last remaining layer cannot be deleted. */
+    fun deleteLayer(id: LayerId) {
+        val layer = document.layer(id) ?: return
+        if (document.layers.size <= 1 || mode == Mode.Transforming) return
+        if (session.activeLayer == id) {
+            val i = document.layers.indexOf(layer)
+            session.activeLayer = document.layers[if (i > 0) i - 1 else 1].id
+        }
+        history.execute(RemoveLayer(document, layer))
+    }
+
+    /** Moves a layer [delta] steps up (+) or down (−) the stack. */
+    fun moveLayer(id: LayerId, delta: Int) {
+        val layer = document.layer(id) ?: return
+        val from = document.layers.indexOf(layer)
+        val to = (from + delta).coerceIn(0, document.layers.lastIndex)
+        if (to != from && mode != Mode.Transforming) history.execute(MoveLayer(document, layer, from, to))
+    }
+
+    fun selectLayer(id: LayerId) {
+        if (document.layer(id) == null) return
+        session.activeLayer = id
+        publishLayers()
+    }
+
+    fun setLayerVisible(id: LayerId, visible: Boolean) {
+        val layer = document.layer(id) ?: return
+        if (layer.visible == visible) return
+        // Hidden strokes cannot stay selected: they could be moved without being seen.
+        if (!visible && dry.selection.any { it.layer == id }) setSelection(emptyList())
+        history.execute(LayerProps(document, layer, props(layer), props(layer).copy(visible = visible)))
+    }
+
+    fun renameLayer(id: LayerId, name: String?) {
+        val layer = document.layer(id) ?: return
+        val clean = name?.trim()?.takeIf { it.isNotEmpty() }
+        if (clean != layer.name) history.execute(LayerProps(document, layer, props(layer), props(layer).copy(name = clean)))
+    }
+
+    /** Key of the opacity-slider session in progress, so one drag is one undo step. */
+    private var opacitySession: Any? = null
+
+    fun setLayerOpacity(id: LayerId, opacity: Float) {
+        val layer = document.layer(id) ?: return
+        val key = opacitySession ?: Any().also { opacitySession = it }
+        history.execute(LayerProps(document, layer, props(layer), props(layer).copy(opacity = opacity.coerceIn(0f, 1f)), mergeKey = key))
+    }
+
+    fun commitLayerOpacity() { opacitySession = null }
+
+    /** Makes the active layer visible before drawing on it – drawing blind on a hidden layer helps no one. */
+    private fun ensureActiveLayerVisible() {
+        val layer = document.layer(session.activeLayer) ?: return
+        if (!layer.visible) history.execute(LayerProps(document, layer, props(layer), props(layer).copy(visible = true)))
+    }
+
     fun clearSelection() { if (dry.selection.isNotEmpty() && mode != Mode.Transforming) setSelection(emptyList()) }
+
+    /** Pending eyedropper: called once with the colour (opaque ARGB) of the stroke tapped next, or null for none. */
+    private var eyedropper: ((Int?) -> Unit)? = null
+
+    fun startEyedropper(onPicked: (Int?) -> Unit) { eyedropper = onPicked }
+
+    fun cancelEyedropper() { eyedropper = null }
 
     /** Copies the selection a little down and to the right and selects the copies. */
     fun duplicateSelection() {
@@ -786,7 +908,8 @@ class SketchView(context: Context, private val session: SketchSession) : FrameLa
             MotionEvent.ACTION_HOVER_ENTER, MotionEvent.ACTION_HOVER_MOVE -> if (tool == MotionEvent.TOOL_TYPE_STYLUS || tool == MotionEvent.TOOL_TYPE_ERASER) {
                 lastStylusTime = SystemClock.uptimeMillis()
                 dry.cursorX = ev.x; dry.cursorY = ev.y
-                dry.cursorRadius = if (config.tool is Tool.Eraser || ev.isButtonPressed(MotionEvent.BUTTON_STYLUS_PRIMARY)) eraserRadiusPx().toFloat()
+                val sideEraser = ev.isButtonPressed(MotionEvent.BUTTON_STYLUS_PRIMARY) && config.tools.sideButton == SideButtonAction.Eraser
+                dry.cursorRadius = if (config.tool is Tool.Eraser || sideEraser) eraserRadiusPx().toFloat()
                 else (config.settings.size * density / 2).toFloat()
                 dry.invalidate()
                 return true
@@ -957,7 +1080,7 @@ class SketchView(context: Context, private val session: SketchSession) : FrameLa
 
     fun resetFrameStats() { synchronized(frameTimes) { frameTimes.clear() }; publish() }
 
-    fun changeFingerDraws(enabled: Boolean) { fingerDraws = enabled; lastStylusTime = -10_000L; publish() }
+    fun changeFingerDraws(enabled: Boolean) { fingerDraws = enabled; session.fingerModeChosen = true; lastStylusTime = -10_000L; publish() }
 
     companion object {
         const val Tag = "PenselSpike"

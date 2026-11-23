@@ -35,6 +35,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.pensel.core.designsystem.theme.Elevation
+import app.pensel.core.designsystem.theme.ChromeMetrics
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.remember
 import app.pensel.core.designsystem.theme.Radii
 import app.pensel.core.designsystem.theme.Targets
 
@@ -53,6 +59,44 @@ fun FloatingChrome(
         shadowElevation = Elevation.floatingShadow,
         content = content,
     )
+}
+
+
+/**
+ * A floating toolbar of buttons: the standard container, padding, spacing and shared selection indicator.
+ * Buttons inside get their shape from their place in the group ([groupItemShape]) – the indicator, hover and press
+ * all follow the bar's rounded ends – so a new button or bar needs no manual shapes or padding.
+ *
+ * [selectedKey]/[fallbackKey] choose where the indicator sits (see [ToolIndicatorHost]).
+ */
+@Composable
+fun ToolGroup(
+    modifier: Modifier = Modifier,
+    selectedKey: Any? = null,
+    fallbackKey: Any? = null,
+    vertical: Boolean = false,
+    content: @Composable () -> Unit,
+) {
+    FloatingChrome(modifier, shape = RoundedCornerShape(ChromeMetrics.corner)) {
+        ToolIndicatorHost(
+            selectedKey = selectedKey,
+            fallbackKey = fallbackKey,
+            modifier = Modifier.padding(ChromeMetrics.inset),
+            outerCorner = ChromeMetrics.corner - ChromeMetrics.inset,
+        ) {
+            if (vertical) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(ChromeMetrics.gap),
+                ) { content() }
+            } else {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(ChromeMetrics.gap),
+                ) { content() }
+            }
+        }
+    }
 }
 
 /**
@@ -77,12 +121,12 @@ fun ToolToggle(
         label = "toolCorner",
     )
     val container by animateColorAsState(
-        targetValue = if (selected && !sharedIndicator) MaterialTheme.colorScheme.primary else Color.Transparent,
+        targetValue = if (selected && !sharedIndicator) SelectionColors.container else Color.Transparent,
         animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
         label = "toolContainer",
     )
     val content by animateColorAsState(
-        targetValue = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+        targetValue = if (selected) SelectionColors.content else MaterialTheme.colorScheme.onSurfaceVariant,
         animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
         label = "toolContent",
     )
@@ -92,7 +136,8 @@ fun ToolToggle(
                 if (!selected) haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
                 onClick()
             },
-            shape = RoundedCornerShape(corner),
+            // In a group the shape comes from the button's place in it, so hover and ripple match the indicator.
+            shape = if (sharedIndicator) groupItemShape(indicatorKey) else RoundedCornerShape(corner),
             color = container,
             contentColor = content,
             modifier = modifier
@@ -120,14 +165,19 @@ fun ChromeIconButton(
     enabled: Boolean = true,
     size: Dp = Targets.minimum,
 ) {
+    // Inside a tool group the button takes its shape from its place there (round where it meets the bar's end).
+    val inGroup = isInsideToolIndicatorHost
+    val itemKey = remember { Any() }
+    val shape = if (inGroup) groupItemShape(itemKey, RoundedCornerShape(size / 2)) else RoundedCornerShape(size / 2)
+    val target = if (inGroup) Modifier.toolIndicatorTarget(itemKey) else Modifier
     WithTooltip(label) {
         Surface(
             onClick = onClick,
             enabled = enabled,
-            shape = RoundedCornerShape(size / 2),
+            shape = shape,
             color = Color.Transparent,
             contentColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled) 1f else 0.38f),
-            modifier = modifier.size(size),
+            modifier = modifier.then(target).size(size),
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(icon, contentDescription = label, modifier = Modifier.size(22.dp))

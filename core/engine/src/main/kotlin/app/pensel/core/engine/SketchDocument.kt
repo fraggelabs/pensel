@@ -11,9 +11,7 @@ import androidx.ink.strokes.StrokeInput
 import app.pensel.core.model.BrushSpec
 import app.pensel.core.model.PolygonMask
 import app.pensel.core.model.Affine2D
-import kotlin.math.ceil
-import kotlin.math.floor
-import kotlin.math.max
+import app.pensel.core.model.LayerId
 
 /**
  * One vector stroke. Ink geometry is in *local* float coordinates; [originX]/[originY] place it in the
@@ -30,6 +28,8 @@ class StrokeObject(
     val originY: Double,
     val stroke: Stroke,
     val spec: BrushSpec,
+    /** The layer the stroke belongs to. */
+    val layer: LayerId,
     val transform: Affine2D = Affine2D.Identity,
     cachedPoints: FloatArray? = null,
 ) {
@@ -88,33 +88,39 @@ class StrokeObject(
         originY = m.mapY(originX, originY),
         stroke = stroke,
         spec = spec,
+        layer = layer,
         transform = m.linear * transform,
         cachedPoints = pointCache,
     )
 
     /** Same geometry, new look (colour, width, brush). Same id. */
-    fun restyled(stroke: Stroke, spec: BrushSpec) = StrokeObject(id, originX, originY, stroke, spec, transform, pointCache)
+    fun restyled(stroke: Stroke, spec: BrushSpec) = StrokeObject(id, originX, originY, stroke, spec, layer, transform, pointCache)
 
     /** A copy with a new identity, shifted by ([dx], [dy]) world units. */
-    fun duplicate(newId: Long, dx: Double, dy: Double) = StrokeObject(newId, originX + dx, originY + dy, stroke, spec, transform, pointCache)
+    fun duplicate(newId: Long, dx: Double, dy: Double) = StrokeObject(newId, originX + dx, originY + dy, stroke, spec, layer, transform, pointCache)
 }
 
 /**
- * A square region of the world. Its strokes are recorded once into a [RenderNode] (in chunk-local coordinates at
- * [recordedScale]) and replayed every frame under the camera transform.
+ * A run of strokes that are consecutive in the stacking order (ids ascending) and close together in the world.
+ * Its strokes are recorded once into a [RenderNode] (in batch-local coordinates at [recordedScale]) and replayed
+ * every frame under the camera transform.
+ *
+ * Batches replace the spatial grid of the spike: a grid cell drew all its strokes before the next cell, so strokes
+ * in different cells could overlap in the wrong order. Batches are drawn in id order, so the stacking is always
+ * right, and their bounds still let off-screen batches be skipped.
  */
-class Chunk(val cx: Int, val cy: Int) {
-    val originX: Double = cx * SketchDocument.ChunkSize
-    val originY: Double = cy * SketchDocument.ChunkSize
+class Chunk internal constructor(val seq: Long, val originX: Double, val originY: Double) {
     val strokes = ArrayList<StrokeObject>()
     var node: RenderNode? = null
     var dirty = true
     /** Screen pixels per world unit baked into the current recording (anti-aliasing is computed for this scale). */
     var recordedScale = 0.0
 
-    // World bounds of all content (strokes may extend past the chunk square).
     var minX = Double.POSITIVE_INFINITY; var minY = Double.POSITIVE_INFINITY
     var maxX = Double.NEGATIVE_INFINITY; var maxY = Double.NEGATIVE_INFINITY
+
+    val firstId: Long get() = strokes.first().id
+    val lastId: Long get() = strokes.last().id
 
     fun recomputeBounds() {
         minX = Double.POSITIVE_INFINITY; minY = Double.POSITIVE_INFINITY
@@ -127,55 +133,108 @@ class Chunk(val cx: Int, val cy: Int) {
         if (s.maxX > maxX) maxX = s.maxX; if (s.maxY > maxY) maxY = s.maxY
     }
 
+    /** Whether [s] can join this batch at the top without making it too large to cull or re-record cheaply. */
+    internal fun accepts(s: StrokeObject): Boolean {
+        if (strokes.size >= SketchDocument.BatchMaxStrokes) return false
+        val w = maxOf(maxX, s.maxX) - minOf(minX, s.minX)
+        val h = maxOf(maxY, s.maxY) - minOf(minY, s.minY)
+        return w <= SketchDocument.BatchMaxExtent && h <= SketchDocument.BatchMaxExtent
+    }
+
     fun intersects(x0: Double, y0: Double, x1: Double, y1: Double) =
         strokes.isNotEmpty() && maxX >= x0 && minX <= x1 && maxY >= y0 && minY <= y1
+
+    internal fun release() { node?.discardDisplayList(); node = null }
 }
 
-/** Spike document: a flat list of strokes bucketed into spatial chunks. Main-thread only. */
+/**
+ * One layer of the drawing. [number] is its default name ("Layer 3") until the user names it.
+ * Its strokes live in [batches], bottom to top.
+ */
+class Layer internal constructor(val id: LayerId, val number: Int) {
+    var name: String? = null
+        internal set
+    var visible = true
+        internal set
+    var opacity = 1f
+        internal set
+    val batches = ArrayList<Chunk>()
+    val strokeCount: Int get() = batches.sumOf { it.strokes.size }
+}
+
+/** The document: layers of vector strokes. Main-thread only; every change goes through a command. */
 class SketchDocument {
-    private val chunks = HashMap<Long, Chunk>()
+    private val layerList = ArrayList<Layer>()
     private val order = ArrayList<StrokeObject>()
     private var nextId = 1L
-    /** Largest stroke extent seen; widens spatial queries so long strokes owned by far chunks are not missed. */
-    private var maxExtent = 0.0
+    private var nextBatch = 1L
+    private var nextLayerNumber = 1
 
+    /** Layers, bottom to top. */
+    val layers: List<Layer> get() = layerList
     val strokeCount get() = order.size
-    val chunkCount get() = chunks.size
-    val allChunks: Collection<Chunk> get() = chunks.values
+    val chunkCount get() = layerList.sumOf { it.batches.size }
+    val allChunks: Sequence<Chunk> get() = layerList.asSequence().flatMap { it.batches.asSequence() }
+
+    /** All strokes, bottom to top within each layer (by id). */
+    val strokes: List<StrokeObject> get() = order
+
+    init { addLayer(newLayer(), 0) }
 
     fun newId() = nextId++
 
-    /** All strokes, bottom to top. */
-    val strokes: List<StrokeObject> get() = order
+    fun layer(id: LayerId): Layer? = layerList.firstOrNull { it.id == id }
+
+    // ------------------------------------------------------------------------------------------------ strokes
 
     /**
-     * Adds [obj] at its place in the stacking order (by id), so a stroke restored by undo goes back under the
-     * strokes drawn after it.
+     * Adds [obj] to its layer at its place in the stacking order (by id), so a stroke restored by undo goes back
+     * under the strokes drawn after it.
      */
     fun add(obj: StrokeObject) {
+        val layer = layer(obj.layer) ?: layerList.last()
         insertSorted(order, obj)
-        val chunk = chunkFor(obj.centerX, obj.centerY)
-        insertSorted(chunk.strokes, obj)
-        chunk.include(obj)
-        chunk.dirty = true
-        maxExtent = max(maxExtent, max(obj.maxX - obj.minX, obj.maxY - obj.minY))
         if (obj.id >= nextId) nextId = obj.id + 1
+        val batches = layer.batches
+        val target = when {
+            batches.isEmpty() -> null
+            obj.id > batches.last().lastId -> batches.last().takeIf { it.accepts(obj) }
+            // Somewhere in the middle (undo, redo, an edited object): the batch whose range it falls in.
+            else -> batches[batchIndexFor(batches, obj.id)]
+        }
+        val batch = target ?: Chunk(nextBatch++, obj.originX, obj.originY).also { batches += it }
+        insertSorted(batch.strokes, obj)
+        batch.include(obj)
+        batch.dirty = true
     }
 
     fun addAll(objs: List<StrokeObject>) = objs.forEach(::add)
 
     fun remove(obj: StrokeObject) {
         removeSorted(order, obj)
-        val chunk = chunks[key(cellOf(obj.centerX), cellOf(obj.centerY))] ?: return
-        removeSorted(chunk.strokes, obj)
-        chunk.recomputeBounds()
-        chunk.dirty = true
+        val layer = layer(obj.layer) ?: return
+        val batches = layer.batches
+        if (batches.isEmpty()) return
+        val i = batchIndexFor(batches, obj.id)
+        val batch = batches[i]
+        removeSorted(batch.strokes, obj)
+        if (batch.strokes.isEmpty()) { batch.release(); batches.removeAt(i) } else { batch.recomputeBounds(); batch.dirty = true }
     }
 
     fun removeAll(objs: List<StrokeObject>) = objs.forEach(::remove)
 
     /** Whether this exact object (not just an object with its id) is in the document. */
     fun contains(obj: StrokeObject): Boolean = order.binarySearchById(obj.id).let { it >= 0 && order[it] === obj }
+
+    /** Index of the last batch whose first id is ≤ [id] (or 0). */
+    private fun batchIndexFor(batches: List<Chunk>, id: Long): Int {
+        var lo = 0; var hi = batches.lastIndex; var found = 0
+        while (lo <= hi) {
+            val mid = (lo + hi) ushr 1
+            if (batches[mid].firstId <= id) { found = mid; lo = mid + 1 } else hi = mid - 1
+        }
+        return found
+    }
 
     private fun insertSorted(list: ArrayList<StrokeObject>, obj: StrokeObject) {
         // New strokes almost always go on top: check the end first.
@@ -192,53 +251,75 @@ class SketchDocument {
 
     private fun List<StrokeObject>.binarySearchById(id: Long): Int = binarySearch { it.id.compareTo(id) }
 
+    // ------------------------------------------------------------------------------------------------- layers
+
+    /** A fresh, empty layer with the next default number. Not in the document until [addLayer]. */
+    fun newLayer(): Layer = Layer(LayerId(java.util.UUID.randomUUID().toString()), nextLayerNumber++)
+
+    fun addLayer(layer: Layer, index: Int) {
+        layerList.add(index.coerceIn(0, layerList.size), layer)
+        for (b in layer.batches) for (s in b.strokes) insertSorted(order, s)
+        for (b in layer.batches) b.dirty = true
+    }
+
+    /** Takes [layer] (with its strokes) out of the document; returns its index so undo can put it back. */
+    fun removeLayer(layer: Layer): Int {
+        val index = layerList.indexOf(layer)
+        if (index < 0) return -1
+        layerList.removeAt(index)
+        for (b in layer.batches) { for (s in b.strokes) removeSorted(order, s); b.release() }
+        return index
+    }
+
+    fun moveLayer(layer: Layer, toIndex: Int) {
+        if (!layerList.remove(layer)) return
+        layerList.add(toIndex.coerceIn(0, layerList.size), layer)
+    }
+
+    fun setLayerProps(layer: Layer, name: String?, visible: Boolean, opacity: Float) {
+        layer.name = name; layer.visible = visible; layer.opacity = opacity.coerceIn(0f, 1f)
+    }
+
+    // -------------------------------------------------------------------------------------------- queries
+
     /**
-     * World bounds of all content as minX, minY, maxX, maxY in [out]; false when the document is empty.
-     * Derived from the chunks' bounds, so it costs O(chunks).
+     * World bounds of all visible content as minX, minY, maxX, maxY in [out]; false when there is none.
+     * Derived from the batches' bounds.
      */
     fun contentBounds(out: DoubleArray): Boolean {
         var x0 = Double.POSITIVE_INFINITY; var y0 = Double.POSITIVE_INFINITY
         var x1 = Double.NEGATIVE_INFINITY; var y1 = Double.NEGATIVE_INFINITY
-        for (c in chunks.values) {
-            if (c.strokes.isEmpty()) continue
-            if (c.minX < x0) x0 = c.minX; if (c.minY < y0) y0 = c.minY
-            if (c.maxX > x1) x1 = c.maxX; if (c.maxY > y1) y1 = c.maxY
+        for (layer in layerList) {
+            if (!layer.visible) continue
+            for (c in layer.batches) {
+                if (c.minX < x0) x0 = c.minX; if (c.minY < y0) y0 = c.minY
+                if (c.maxX > x1) x1 = c.maxX; if (c.maxY > y1) y1 = c.maxY
+            }
         }
         if (x0 > x1) return false
         out[0] = x0; out[1] = y0; out[2] = x1; out[3] = y1
         return true
     }
 
+    /** Removes every stroke (the layers stay). */
     fun clear() {
-        chunks.values.forEach { it.node?.discardDisplayList() }
-        chunks.clear(); order.clear(); maxExtent = 0.0
+        for (layer in layerList) { layer.batches.forEach { it.release() }; layer.batches.clear() }
+        order.clear()
     }
 
-    /** Calls [block] for every non-empty chunk whose content overlaps the world rectangle. */
+    /** Calls [block] for every batch of a visible layer whose content overlaps the world rectangle. */
     inline fun forChunksIn(x0: Double, y0: Double, x1: Double, y1: Double, block: (Chunk) -> Unit) {
-        val reach = queryReach()
-        val cx0 = cellOf(x0) - reach; val cx1 = cellOf(x1) + reach
-        val cy0 = cellOf(y0) - reach; val cy1 = cellOf(y1) + reach
-        val cells = (cx1 - cx0 + 1).toLong() * (cy1 - cy0 + 1)
-        if (cells > allChunks.size) {
-            // Zoomed far out: iterating the existing chunks is cheaper than probing empty cells.
-            for (c in allChunks) if (c.intersects(x0, y0, x1, y1)) block(c)
-        } else {
-            for (cy in cy0..cy1) for (cx in cx0..cx1) {
-                val c = chunkAt(cx, cy) ?: continue
-                if (c.intersects(x0, y0, x1, y1)) block(c)
-            }
+        for (layer in layers) {
+            if (!layer.visible) continue
+            for (c in layer.batches) if (c.intersects(x0, y0, x1, y1)) block(c)
         }
     }
-
-    fun queryReach(): Int = ceil(maxExtent / 2 / ChunkSize).toInt()
-    fun chunkAt(cx: Int, cy: Int): Chunk? = chunks[key(cx, cy)]
 
     // ------------------------------------------------------------------------------------------- hit testing
 
     /**
-     * Strokes touched by an eraser swept from (x0,y0) to (x1,y1) with [radius], all in world units.
-     * Bounding boxes pre-filter; the exact test runs against the Ink mesh in the stroke's local space.
+     * Strokes on visible layers touched by an eraser swept from (x0,y0) to (x1,y1) with [radius], all in world
+     * units. Bounding boxes pre-filter; the exact test runs against the Ink mesh in the stroke's local space.
      */
     fun hitTest(x0: Double, y0: Double, x1: Double, y1: Double, radius: Double): List<StrokeObject> {
         val hits = ArrayList<StrokeObject>()
@@ -261,9 +342,17 @@ class SketchDocument {
         return hits
     }
 
+    /** The stroke drawn on top at a point (highest layer, then highest id), or null. */
+    fun topmostAt(x: Double, y: Double, radius: Double): StrokeObject? {
+        val hits = hitTest(x, y, x, y, radius)
+        if (hits.isEmpty()) return null
+        val layerIndex = layerList.withIndex().associate { it.value.id to it.index }
+        return hits.maxWith(compareBy<StrokeObject>({ layerIndex[it.layer] ?: -1 }, { it.id }))
+    }
+
     /**
-     * Strokes at least [threshold] inside the closed lasso polygon ([xs],[ys] in world units). Coverage is the share
-     * of the stroke's input points inside the polygon (even–odd rule).
+     * Strokes on visible layers at least [threshold] inside the closed lasso polygon ([xs],[ys] in world units).
+     * Coverage is the share of the stroke's input points inside the polygon (even–odd rule).
      */
     fun lasso(xs: DoubleArray, ys: DoubleArray, n: Int, threshold: Float = 0.5f): List<StrokeObject> {
         if (n < 3) return emptyList()
@@ -288,25 +377,10 @@ class SketchDocument {
         return result
     }
 
-    private fun chunkFor(x: Double, y: Double): Chunk {
-        val cx = cellOf(x); val cy = cellOf(y)
-        return chunks.getOrPut(key(cx, cy)) { Chunk(cx, cy) }
-    }
-
     companion object {
-        const val ChunkSize = 1024.0
-
-        fun cellOf(v: Double): Int = floor(v / ChunkSize).toInt()
-        fun key(cx: Int, cy: Int): Long = (cx.toLong() shl 32) or (cy.toLong() and 0xFFFFFFFFL)
-
-        fun pointInPolygon(x: Double, y: Double, xs: DoubleArray, ys: DoubleArray, n: Int): Boolean {
-            var inside = false
-            var j = n - 1
-            for (i in 0 until n) {
-                if ((ys[i] > y) != (ys[j] > y) && x < (xs[j] - xs[i]) * (y - ys[i]) / (ys[j] - ys[i]) + xs[i]) inside = !inside
-                j = i
-            }
-            return inside
-        }
+        /** Strokes per batch: bounds the cost of re-recording the top batch after each new stroke. */
+        const val BatchMaxStrokes = 256
+        /** Largest batch extent (world units) – keeps batches small enough to cull and to cache as textures. */
+        const val BatchMaxExtent = 1024.0
     }
 }

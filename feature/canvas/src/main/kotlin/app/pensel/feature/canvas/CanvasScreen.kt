@@ -25,6 +25,9 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Redo
 import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Colorize
+import app.pensel.core.model.ArtColor
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material3.HorizontalDivider
@@ -35,6 +38,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -53,10 +57,12 @@ import app.pensel.core.designsystem.component.FloatingChrome
 import app.pensel.core.designsystem.component.LayoutClass
 import app.pensel.core.designsystem.component.PanelPlacement
 import app.pensel.core.designsystem.component.ToolIndicatorHost
+import app.pensel.core.designsystem.component.ToolGroup
 import app.pensel.core.designsystem.component.toolIndicatorTarget
 import app.pensel.core.designsystem.icon.PenselIcons
 import app.pensel.core.designsystem.theme.Spacing
 import app.pensel.core.designsystem.theme.Targets
+import app.pensel.core.designsystem.theme.Radii
 import app.pensel.core.model.BrushKind
 import app.pensel.core.model.Handedness
 import app.pensel.core.model.Tool
@@ -92,7 +98,7 @@ fun CanvasRoute(viewModel: CanvasViewModel, onBack: () -> Unit) {
 @Composable
 private fun CanvasScreen(state: CanvasUiState, actions: CanvasViewModel, onBack: () -> Unit) {
     val panels = remember { ExpandingPanelState() }
-    val summary = stringResource(R.string.canvas_summary, state.projectName, state.layers.size)
+    val summary = stringResource(R.string.canvas_summary, state.projectName, actions.sketch.layers.layers.size)
     val sketch = actions.sketch
     val inkConfig = InkConfig(
         tool = state.tool,
@@ -110,9 +116,27 @@ private fun CanvasScreen(state: CanvasUiState, actions: CanvasViewModel, onBack:
         SketchSurface(sketch, inkConfig, Modifier.fillMaxSize().semantics { contentDescription = summary })
         if (LocalInspectionMode.current.not() && LocalCanvasDevTools.current) {
             Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(Spacing.chromeInset)) {
-                SpikeHud(sketch, Modifier.align(Alignment.TopCenter).padding(top = 64.dp))
+                SpikeHud(sketch, Modifier.align(Alignment.TopCenter).padding(top = 80.dp))
             }
         }
+        // Eyedropper waiting for a tap: say so, and offer a way out.
+        AnimatedVisibility(
+            visible = sketch.eyedropperActive,
+            enter = fadeIn(), exit = fadeOut(),
+            modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(Spacing.chromeInset),
+        ) {
+            Box(Modifier.fillMaxSize()) {
+                FloatingChrome(Modifier.align(Alignment.BottomCenter)) {
+                    Row(Modifier.padding(start = Spacing.l, end = Spacing.xs), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.Colorize, contentDescription = null, modifier = Modifier.size(20.dp))
+                        Text(stringResource(R.string.eyedropper_hint), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = Spacing.s))
+                        ChromeIconButton(Icons.Rounded.Close, stringResource(R.string.eyedropper_cancel), onClick = { sketch.cancelEyedropper() })
+                    }
+                }
+            }
+        }
+        // Colours picked with the pen button become the drawing colour.
+        SideEffect { sketch.onColorPicked = { actions.selectColor(ArtColor(it)) } }
         SelectionBar(
             selection = sketch.selection,
             panels = panels,
@@ -159,12 +183,11 @@ private fun LargeChrome(state: CanvasUiState, actions: CanvasViewModel, panels: 
     Box(Modifier.fillMaxSize()) {
         TitleIsland(state.projectName, onBack, Modifier.align(Alignment.TopStart))
 
-        FloatingChrome(Modifier.align(Alignment.TopEnd)) {
-            Row(Modifier.padding(horizontal = Spacing.xs), verticalAlignment = Alignment.CenterVertically) {
-                UndoRedo(sketch)
-                LayersButton(state, actions, panels, PanelPlacement.Below)
-                MoreButton(state, actions, panels, PanelPlacement.Below)
-            }
+        // The open panel's button borrows the selection indicator.
+        ToolGroup(Modifier.align(Alignment.TopEnd), selectedKey = panels.openKey) {
+            UndoRedo(sketch)
+            LayersButton(state, actions, panels, PanelPlacement.Below)
+            MoreButton(state, actions, panels, PanelPlacement.Below)
         }
 
         ZoomChip(
@@ -174,45 +197,37 @@ private fun LargeChrome(state: CanvasUiState, actions: CanvasViewModel, panels: 
             Modifier.align(if (state.handedness == Handedness.Right) Alignment.BottomEnd else Alignment.BottomStart),
         )
 
-        FloatingChrome(Modifier.align(railAlignment)) {
-            ToolIndicatorHost(selectedKey = state.tool, modifier = Modifier.padding(Spacing.s)) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(Spacing.xxs),
-            ) {
-                // Tap a tool to pick it; tap the picked tool again (or long-press any tool) for its settings.
-                BrushKind.entries.forEach { kind -> BrushToolButton(kind, state, actions, panels, panelSide) }
-                EraserToolButton(state, actions, panels, panelSide)
-                LassoToolButton(state, actions, panels, panelSide)
-                HorizontalDivider(Modifier.padding(vertical = Spacing.xs).size(width = 28.dp, height = 1.dp))
-                ColorButton(state, actions, panels, panelSide)
-            }
-            }
+        ToolGroup(Modifier.align(railAlignment), selectedKey = panels.openKey, fallbackKey = state.tool, vertical = true) {
+            // Tap a tool to pick it; tap the picked tool again (or long-press any tool) for its settings.
+            BrushKind.entries.forEach { kind -> BrushToolButton(kind, state, actions, panels, panelSide) }
+            EraserToolButton(state, actions, panels, panelSide)
+            LassoToolButton(state, actions, panels, panelSide)
+            HorizontalDivider(Modifier.padding(vertical = Spacing.xs).size(width = 28.dp, height = 1.dp))
+            ColorButton(state, actions, panels, panelSide)
         }
     }
 }
 
 @Composable
 private fun TitleIsland(name: String, onBack: () -> Unit, modifier: Modifier = Modifier) {
-    FloatingChrome(modifier) {
-        Row(Modifier.padding(start = Spacing.xs, end = Spacing.l), verticalAlignment = Alignment.CenterVertically) {
-            ChromeIconButton(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.canvas_back), onClick = onBack)
-            Text(
-                name,
-                style = MaterialTheme.typography.titleSmall,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.widthIn(max = 280.dp),
-            )
-        }
+    // A tool group like the other bars, so the top row shares one height and the back button's hover is concentric.
+    ToolGroup(modifier) {
+        ChromeIconButton(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.canvas_back), onClick = onBack, size = Targets.tool)
+        Text(
+            name,
+            style = MaterialTheme.typography.titleSmall,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.widthIn(max = 280.dp).padding(end = Spacing.s),
+        )
     }
 }
 
 @Composable
 private fun UndoRedo(sketch: SketchController) {
     val history = sketch.history
-    ChromeIconButton(Icons.AutoMirrored.Rounded.Undo, stringResource(R.string.canvas_undo), onClick = { sketch.undo() }, enabled = history.canUndo)
-    ChromeIconButton(Icons.AutoMirrored.Rounded.Redo, stringResource(R.string.canvas_redo), onClick = { sketch.redo() }, enabled = history.canRedo)
+    ChromeIconButton(Icons.AutoMirrored.Rounded.Undo, stringResource(R.string.canvas_undo), onClick = { sketch.undo() }, enabled = history.canUndo, size = Targets.tool)
+    ChromeIconButton(Icons.AutoMirrored.Rounded.Redo, stringResource(R.string.canvas_redo), onClick = { sketch.redo() }, enabled = history.canRedo, size = Targets.tool)
 }
 
 // ------------------------------------------------------------------------------------------------ phone
@@ -225,34 +240,26 @@ private fun CompactChrome(state: CanvasUiState, actions: CanvasViewModel, panels
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Spacing.s),
         ) {
-            FloatingChrome(shape = CircleShape) {
-                ChromeIconButton(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.canvas_back), onClick = onBack)
+            ToolGroup {
+                ChromeIconButton(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.canvas_back), onClick = onBack, size = Targets.tool)
             }
             ZoomChip(sketch.viewInfo, onReset = sketch::resetView, onFit = sketch::fitToContent)
         }
-        FloatingChrome(Modifier.align(Alignment.TopEnd)) {
-            Row(Modifier.padding(horizontal = Spacing.xs), verticalAlignment = Alignment.CenterVertically) {
-                UndoRedo(sketch)
-                MoreButton(state, actions, panels, PanelPlacement.Below)
-            }
+        ToolGroup(Modifier.align(Alignment.TopEnd), selectedKey = panels.openKey) {
+            UndoRedo(sketch)
+            MoreButton(state, actions, panels, PanelPlacement.Below)
         }
         // Bottom toolbar sits in the thumb zone.
-        FloatingChrome(Modifier.align(Alignment.BottomCenter)) {
-            ToolIndicatorHost(
-                selectedKey = if (state.tool is Tool.Brush) BrushSlot else state.tool,
-                modifier = Modifier.padding(Spacing.s),
-            ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(Spacing.xxs),
-            ) {
-                BrushSettingsButton(state, actions, panels, PanelPlacement.Above, showPicker = true, selected = state.tool is Tool.Brush, modifier = Modifier.toolIndicatorTarget(BrushSlot))
-                EraserToolButton(state, actions, panels, PanelPlacement.Above)
-                LassoToolButton(state, actions, panels, PanelPlacement.Above)
-                ColorButton(state, actions, panels, PanelPlacement.Above)
-                LayersButton(state, actions, panels, PanelPlacement.Above)
-            }
-            }
+        ToolGroup(
+            Modifier.align(Alignment.BottomCenter),
+            selectedKey = panels.openKey,
+            fallbackKey = if (state.tool is Tool.Brush) BrushSlot else state.tool,
+        ) {
+            BrushSettingsButton(state, actions, panels, PanelPlacement.Above, showPicker = true, selected = state.tool is Tool.Brush, modifier = Modifier.toolIndicatorTarget(BrushSlot))
+            EraserToolButton(state, actions, panels, PanelPlacement.Above)
+            LassoToolButton(state, actions, panels, PanelPlacement.Above)
+            ColorButton(state, actions, panels, PanelPlacement.Above)
+            LayersButton(state, actions, panels, PanelPlacement.Above)
         }
     }
 }
@@ -365,7 +372,18 @@ private fun ColorButton(state: CanvasUiState, actions: CanvasViewModel, panels: 
         state = panels,
         contentDescription = stringResource(R.string.color_button, state.color.toHex()),
         placement = placement,
-        panelContent = { ColorPanel(state.color, state.recentColors, onSelect = actions::selectColor) },
+        panelContent = {
+            ColorPanel(
+                state.color,
+                state.recentColors,
+                onSelect = actions::selectColor,
+                onPreview = actions::previewColor,
+                onEyedropper = {
+                    panels.close()
+                    actions.sketch.startEyedropper { actions.selectColor(ArtColor(it)) }
+                },
+            )
+        },
     ) {
         Surface(
             shape = CircleShape,
@@ -385,12 +403,17 @@ private fun LayersButton(state: CanvasUiState, actions: CanvasViewModel, panels:
         placement = placement,
         panelMaxWidth = 320.dp,
         panelContent = {
+            val sketch = actions.sketch
             LayersPanel(
-                layers = state.layers,
-                active = state.activeLayer,
-                onSelect = { actions.selectLayer(it.id) },
-                onToggleVisible = { actions.toggleLayerVisibility(it.id) },
-                onAdd = actions::addLayer,
+                state = sketch.layers,
+                onSelect = { sketch.selectLayer(it) },
+                onVisible = { id, visible -> sketch.setLayerVisible(id, visible) },
+                onAdd = { sketch.addLayer() },
+                onMove = { id, delta -> sketch.moveLayer(id, delta) },
+                onRename = { id, name -> sketch.renameLayer(id, name) },
+                onDelete = { sketch.deleteLayer(id = it) },
+                onOpacity = { id, value -> sketch.setLayerOpacity(id, value) },
+                onOpacityDone = { sketch.commitLayerOpacity() },
             )
         },
     ) {
@@ -416,6 +439,10 @@ private fun MoreButton(state: CanvasUiState, actions: CanvasViewModel, panels: E
                 onFit = { panels.close(); sketch.fitToContent() },
                 onResetView = { panels.close(); sketch.resetView() },
                 onResetRotation = { panels.close(); sketch.resetRotation() },
+                sideButton = state.toolSettings.sideButton,
+                onSideButton = { action -> actions.updateTools { it.copy(sideButton = action) } },
+                fingerDraws = sketch.stats.fingerDraws,
+                onFingerDraws = { sketch.setFingerDraws(it) },
                 onHideChrome = {
                     panels.close()
                     actions.setChromeHidden(true)

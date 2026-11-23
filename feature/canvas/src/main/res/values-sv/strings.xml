@@ -38,12 +38,26 @@
     <string name="color_button">Färg %s</string>
     <string name="color_palette">Palett</string>
     <string name="color_recent">Senaste</string>
+    <string name="color_picker">Färgväljare: mättnad och ljushet</string>
+    <string name="color_hex">Hex</string>
+    <string name="color_eyedropper">Hämta en färg från ritningen</string>
+    <string name="eyedropper_hint">Tryck på ett streck för att hämta dess färg</string>
+    <string name="eyedropper_cancel">Avbryt</string>
 
     <string name="layers_title">Lager</string>
     <string name="layers_add">Nytt lager</string>
     <string name="layers_default_name">Lager %d</string>
     <string name="layers_hide">Dölj lager</string>
     <string name="layers_show">Visa lager</string>
+    <string name="layers_opacity">Opacitet</string>
+    <string name="layers_move_up">Flytta upp</string>
+    <string name="layers_move_down">Flytta ned</string>
+    <string name="layers_rename">Byt namn på lager</string>
+    <string name="layers_delete">Radera lager</string>
+    <plurals name="layers_strokes">
+        <item quantity="one">%d streck</item>
+        <item quantity="other">%d streck</item>
+    </plurals>
 
     <string name="more_background">Bakgrund</string>
     <string name="more_handedness">Verktygspalett</string>
@@ -51,6 +65,13 @@
     <string name="more_left_handed">Vänsterhänt</string>
     <string name="more_hide_ui">Dölj gränssnittet</string>
     <string name="more_view">Vy</string>
+    <string name="more_pen_button">S Pen-knappen</string>
+    <string name="pen_button_eraser">Sudda</string>
+    <string name="pen_button_select">Markera</string>
+    <string name="pen_button_eyedropper">Pipett</string>
+    <string name="pen_button_off">Av</string>
+    <string name="more_finger_draws">Rita med fingret</string>
+    <string name="more_finger_draws_hint">Av: ett finger panorerar, pennan ritar</string>
     <string name="view_fit">Visa hela ritningen</string>
     <string name="view_reset">Verklig storlek (100 %)</string>
     <string name="view_reset_rotation">Räta upp sidan</string>

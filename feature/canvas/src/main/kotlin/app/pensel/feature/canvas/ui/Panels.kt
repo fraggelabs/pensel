@@ -35,6 +35,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
@@ -60,6 +61,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import app.pensel.core.designsystem.component.ToolToggle
+import app.pensel.core.designsystem.component.SelectionColors
+import app.pensel.core.designsystem.component.ChoiceGroup
 import app.pensel.core.designsystem.theme.Radii
 import app.pensel.core.designsystem.theme.Spacing
 import app.pensel.core.model.ArtColor
@@ -69,9 +72,30 @@ import app.pensel.core.model.CanvasBackground
 import app.pensel.core.model.Handedness
 import app.pensel.core.model.LassoMode
 import app.pensel.core.model.SelectionShape
+import app.pensel.core.model.SideButtonAction
 import app.pensel.core.model.ToolSettings
 import app.pensel.core.model.supportsPressure
-import app.pensel.feature.canvas.LayerUi
+import app.pensel.core.engine.LayerInfo
+import app.pensel.core.engine.BrushPreview as InkBrushPreview
+import app.pensel.core.model.BrushSpec
+import app.pensel.core.engine.LayersState
+import app.pensel.core.model.LayerId
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.material.icons.rounded.Colorize
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.res.pluralStringResource
+import kotlin.math.roundToInt
 import app.pensel.feature.canvas.R
 import kotlin.math.PI
 import kotlin.math.ln
@@ -137,37 +161,11 @@ internal fun BrushPanel(
     }
 }
 
-/**
- * Lightweight UI preview of the brush character. Phase 5 replaces this with a real Ink stroke rendered by the
- * engine so the preview is pixel-identical to the canvas.
- */
+/** The brush as the canvas will draw it: a real Ink stroke on a piece of paper. */
 @Composable
 private fun BrushPreview(kind: BrushKind, settings: BrushSettings, color: ArtColor) {
     Surface(shape = RoundedCornerShape(Radii.m), color = PaperColor, modifier = Modifier.fillMaxWidth().height(72.dp)) {
-        // Segments are drawn opaque into an offscreen layer and the opacity is applied once, so overlapping
-        // segment ends do not show up as darker stripes (like Ink, a stroke never darkens itself).
-        Canvas(
-            Modifier
-                .fillMaxWidth()
-                .height(72.dp)
-                .graphicsLayer { alpha = settings.opacity; compositingStrategy = CompositingStrategy.Offscreen }
-                .semantics { contentDescription = "" },
-        ) {
-            val segments = 48
-            val inset = 20.dp.toPx()
-            val w = size.width - inset * 2
-            val baseWidth = (settings.size * density * 0.6f).coerceIn(0.75f, size.height * 0.6f)
-            val c = color.toComposeColor()
-            val cap = if (kind == BrushKind.Marker) StrokeCap.Square else StrokeCap.Round
-            var prev = Offset(inset, size.height / 2)
-            for (i in 1..segments) {
-                val t = i / segments.toFloat()
-                val p = Offset(inset + w * t, size.height / 2 + sin(t * 2 * PI).toFloat() * size.height * 0.22f)
-                val pressure = if (settings.pressureEnabled) 0.35f + 0.65f * sin(t * PI).toFloat() else 1f
-                drawLine(c, prev, p, strokeWidth = baseWidth * pressure, cap = cap)
-                prev = p
-            }
-        }
+        InkBrushPreview(BrushSpec.of(kind, settings, color, zoom = 1f), Modifier.fillMaxWidth().height(72.dp))
     }
 }
 
@@ -208,30 +206,20 @@ internal fun LassoPanel(settings: ToolSettings, onChange: ((ToolSettings) -> Too
         PanelTitle(stringResource(R.string.tool_lasso))
         SectionLabel(stringResource(R.string.lasso_mode))
         Spacer(Modifier.height(Spacing.s))
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            val options = LassoMode.entries
-            options.forEachIndexed { i, option ->
-                SegmentedButton(
-                    selected = option == settings.lassoMode,
-                    onClick = { onChange { it.copy(lassoMode = option) } },
-                    shape = SegmentedButtonDefaults.itemShape(i, options.size),
-                    label = { Text(stringResource(if (option == LassoMode.Partly) R.string.lasso_partly else R.string.lasso_fully), maxLines = 1) },
-                )
-            }
-        }
+        ChoiceGroup(
+            options = LassoMode.entries,
+            selected = settings.lassoMode,
+            onSelect = { option -> onChange { it.copy(lassoMode = option) } },
+            label = { option -> stringResource(if (option == LassoMode.Partly) R.string.lasso_partly else R.string.lasso_fully) },
+        )
         SectionLabel(stringResource(R.string.selection_shape))
         Spacer(Modifier.height(Spacing.s))
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            val options = SelectionShape.entries
-            options.forEachIndexed { i, option ->
-                SegmentedButton(
-                    selected = option == settings.selectionShape,
-                    onClick = { onChange { it.copy(selectionShape = option) } },
-                    shape = SegmentedButtonDefaults.itemShape(i, options.size),
-                    label = { Text(stringResource(if (option == SelectionShape.Freehand) R.string.selection_freehand else R.string.selection_rectangle), maxLines = 1) },
-                )
-            }
-        }
+        ChoiceGroup(
+            options = SelectionShape.entries,
+            selected = settings.selectionShape,
+            onSelect = { option -> onChange { it.copy(selectionShape = option) } },
+            label = { option -> stringResource(if (option == SelectionShape.Freehand) R.string.selection_freehand else R.string.selection_rectangle) },
+        )
         Text(
             stringResource(R.string.selection_hint),
             style = MaterialTheme.typography.bodySmall,
@@ -245,15 +233,32 @@ internal fun LassoPanel(settings: ToolSettings, onChange: ((ToolSettings) -> Too
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun ColorPanel(current: ArtColor, recent: List<ArtColor>, onSelect: (ArtColor) -> Unit) {
-    Column(Modifier.padding(PanelPadding)) {
+internal fun ColorPanel(
+    current: ArtColor,
+    recent: List<ArtColor>,
+    onSelect: (ArtColor) -> Unit,
+    /** Live preview while dragging in the picker; null hides the picker (e.g. when recolouring a selection). */
+    onPreview: ((ArtColor) -> Unit)? = null,
+    /** Starts the eyedropper; null hides the button. */
+    onEyedropper: (() -> Unit)? = null,
+) {
+    Column(Modifier.padding(PanelPadding).verticalScroll(rememberScrollState())) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Surface(shape = CircleShape, color = current.toComposeColor(), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), modifier = Modifier.size(40.dp)) {}
             Spacer(Modifier.width(Spacing.m))
-            Column {
+            Column(Modifier.weight(1f)) {
                 Text(stringResource(R.string.color_title), style = MaterialTheme.typography.titleMedium)
-                Text(current.toHex(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (onPreview == null) Text(current.toHex(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            if (onEyedropper != null) {
+                IconButton(onClick = onEyedropper) { Icon(Icons.Rounded.Colorize, contentDescription = stringResource(R.string.color_eyedropper)) }
+            }
+        }
+        if (onPreview != null) {
+            Spacer(Modifier.height(Spacing.m))
+            HsvPicker(current, onChange = onPreview, onDone = onSelect)
+            Spacer(Modifier.height(Spacing.s))
+            HexField(current, onSelect)
         }
         SectionLabel(stringResource(R.string.color_palette))
         Spacer(Modifier.height(Spacing.s))
@@ -268,6 +273,24 @@ internal fun ColorPanel(current: ArtColor, recent: List<ArtColor>, onSelect: (Ar
             }
         }
     }
+}
+
+/** Hex input: applies as soon as the text is a valid colour, and follows colour changes made elsewhere. */
+@Composable
+private fun HexField(current: ArtColor, onSelect: (ArtColor) -> Unit) {
+    var text by remember { mutableStateOf(current.toHex()) }
+    LaunchedEffect(current) { if (ArtColor.parseHex(text)?.argb?.and(0xFFFFFF) != current.argb and 0xFFFFFF) text = current.toHex() }
+    OutlinedTextField(
+        value = text,
+        onValueChange = { value ->
+            text = value.take(7)
+            ArtColor.parseHex(text)?.takeIf { text.trim().removePrefix("#").length == 6 }?.let(onSelect)
+        },
+        singleLine = true,
+        label = { Text(stringResource(R.string.color_hex)) },
+        isError = ArtColor.parseHex(text) == null,
+        modifier = Modifier.fillMaxWidth(),
+    )
 }
 
 @Composable
@@ -305,24 +328,36 @@ private fun Swatch(color: ArtColor, selected: Boolean, onClick: () -> Unit) {
 
 @Composable
 internal fun LayersPanel(
-    layers: List<LayerUi>,
-    active: Any?,
-    onSelect: (LayerUi) -> Unit,
-    onToggleVisible: (LayerUi) -> Unit,
+    state: LayersState,
+    onSelect: (LayerId) -> Unit,
+    onVisible: (LayerId, Boolean) -> Unit,
     onAdd: () -> Unit,
+    onMove: (LayerId, Int) -> Unit,
+    onRename: (LayerId, String?) -> Unit,
+    onDelete: (LayerId) -> Unit,
+    onOpacity: (LayerId, Float) -> Unit,
+    onOpacityDone: () -> Unit,
 ) {
-    Column(Modifier.padding(vertical = PanelPadding)) {
+    var renaming by remember { mutableStateOf<LayerInfo?>(null) }
+    // One opacity drag is one undo step; it also ends when the panel closes mid-drag.
+    DisposableEffect(Unit) { onDispose(onOpacityDone) }
+    Column(Modifier.padding(vertical = PanelPadding).verticalScroll(rememberScrollState())) {
         Row(Modifier.padding(horizontal = PanelPadding), verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.layers_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
             IconButton(onClick = onAdd) { Icon(Icons.Rounded.Add, contentDescription = stringResource(R.string.layers_add)) }
         }
+        val layers = state.layers
         // Top layer first, like a stack of paper.
         layers.asReversed().forEach { layer ->
-            val isActive = layer.id == active
+            val isActive = layer.id == state.active
+            val index = layers.indexOf(layer)
+            // Only the name row carries the selection colour; the controls below stay on the panel's own surface,
+            // so the slider and buttons keep their normal contrast.
             Surface(
                 selected = isActive,
-                onClick = { onSelect(layer) },
-                color = if (isActive) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
+                onClick = { onSelect(layer.id) },
+                color = if (isActive) SelectionColors.container else Color.Transparent,
+                contentColor = if (isActive) SelectionColors.content else MaterialTheme.colorScheme.onSurface,
                 shape = RoundedCornerShape(Radii.m),
                 modifier = Modifier
                     .padding(horizontal = Spacing.s)
@@ -330,18 +365,82 @@ internal fun LayersPanel(
                     .semantics { role = Role.RadioButton },
             ) {
                 Row(Modifier.padding(start = Spacing.m), verticalAlignment = Alignment.CenterVertically) {
-                    Text(layer.name, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                    Column(Modifier.weight(1f).padding(vertical = Spacing.s)) {
+                        Text(layer.displayName(), style = MaterialTheme.typography.bodyLarge, maxLines = 1)
+                        Text(
+                            pluralStringResource(R.plurals.layers_strokes, layer.strokes, layer.strokes) +
+                                if (layer.opacity < 1f) " · ${(layer.opacity * 100).roundToInt()} %" else "",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = LocalContentColor.current.copy(alpha = 0.75f),
+                        )
+                    }
                     val visibilityLabel = stringResource(if (layer.visible) R.string.layers_hide else R.string.layers_show)
                     IconButton(
-                        onClick = { onToggleVisible(layer) },
+                        onClick = { onVisible(layer.id, !layer.visible) },
                         modifier = Modifier.semantics { stateDescription = visibilityLabel },
                     ) {
                         Icon(if (layer.visible) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff, contentDescription = visibilityLabel)
                     }
                 }
             }
+            // The active layer opens up with its own controls.
+            AnimatedVisibility(visible = isActive) {
+                Column(Modifier.padding(horizontal = Spacing.l)) {
+                    SectionLabel(stringResource(R.string.layers_opacity), "${(layer.opacity * 100).roundToInt()} %")
+                    Slider(
+                        value = layer.opacity,
+                        onValueChange = { onOpacity(layer.id, it) },
+                        onValueChangeFinished = onOpacityDone,
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = { onMove(layer.id, 1) }, enabled = index < layers.lastIndex) {
+                            Icon(Icons.Rounded.ArrowUpward, contentDescription = stringResource(R.string.layers_move_up))
+                        }
+                        IconButton(onClick = { onMove(layer.id, -1) }, enabled = index > 0) {
+                            Icon(Icons.Rounded.ArrowDownward, contentDescription = stringResource(R.string.layers_move_down))
+                        }
+                        IconButton(onClick = { renaming = layer }) {
+                            Icon(Icons.Rounded.Edit, contentDescription = stringResource(R.string.layers_rename))
+                        }
+                        Spacer(Modifier.weight(1f))
+                        IconButton(onClick = { onDelete(layer.id) }, enabled = layers.size > 1) {
+                            Icon(Icons.Rounded.Delete, contentDescription = stringResource(R.string.layers_delete))
+                        }
+                    }
+                }
+            }
         }
     }
+    renaming?.let { layer ->
+        RenameLayerDialog(
+            current = layer.name ?: "",
+            placeholder = layer.displayName(),
+            onDismiss = { renaming = null },
+            onConfirm = { onRename(layer.id, it); renaming = null },
+        )
+    }
+}
+
+@Composable
+private fun LayerInfo.displayName(): String = name ?: stringResource(R.string.layers_default_name, number)
+
+@Composable
+private fun RenameLayerDialog(current: String, placeholder: String, onDismiss: () -> Unit, onConfirm: (String?) -> Unit) {
+    var text by remember { mutableStateOf(current) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.layers_rename)) },
+        text = {
+            OutlinedTextField(
+                value = text,
+                onValueChange = { text = it.take(40) },
+                singleLine = true,
+                placeholder = { Text(placeholder) },
+            )
+        },
+        confirmButton = { TextButton(onClick = { onConfirm(text) }) { Text(stringResource(android.R.string.ok)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(android.R.string.cancel)) } },
+    )
 }
 
 // ---------------------------------------------------------------- More
@@ -357,40 +456,51 @@ internal fun MorePanel(
     onResetView: () -> Unit,
     onResetRotation: () -> Unit,
     onHideChrome: () -> Unit,
+    sideButton: SideButtonAction,
+    onSideButton: (SideButtonAction) -> Unit,
+    fingerDraws: Boolean,
+    onFingerDraws: (Boolean) -> Unit,
 ) {
-    Column(Modifier.padding(PanelPadding)) {
+    Column(Modifier.padding(PanelPadding).verticalScroll(rememberScrollState())) {
         SectionLabel(stringResource(R.string.more_view))
         Spacer(Modifier.height(Spacing.xs))
         MenuRow(Icons.Rounded.FitScreen, stringResource(R.string.view_fit), onFit)
         MenuRow(Icons.Rounded.CenterFocusStrong, stringResource(R.string.view_reset), onResetView)
         MenuRow(Icons.Rounded.Rotate90DegreesCcw, stringResource(R.string.view_reset_rotation), onResetRotation, enabled = rotated)
         HorizontalDivider(Modifier.padding(vertical = Spacing.m))
+        // Pen and fingers: general input settings live here, tool settings on the tools themselves.
+        SectionLabel(stringResource(R.string.more_pen_button))
+        Spacer(Modifier.height(Spacing.s))
+        ChoiceGroup(
+            options = SideButtonAction.entries,
+            selected = sideButton,
+            onSelect = onSideButton,
+            label = { option -> option.label() },
+        )
+        Row(Modifier.fillMaxWidth().padding(top = Spacing.s), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(R.string.more_finger_draws), style = MaterialTheme.typography.bodyLarge)
+                Text(stringResource(R.string.more_finger_draws_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Switch(checked = fingerDraws, onCheckedChange = onFingerDraws)
+        }
+        HorizontalDivider(Modifier.padding(vertical = Spacing.m))
         SectionLabel(stringResource(R.string.more_background))
         Spacer(Modifier.height(Spacing.s))
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            val options = CanvasBackground.entries
-            options.forEachIndexed { i, option ->
-                SegmentedButton(
-                    selected = option == background,
-                    onClick = { onBackground(option) },
-                    shape = SegmentedButtonDefaults.itemShape(i, options.size),
-                    label = { Text(option.label(), maxLines = 1) },
-                )
-            }
-        }
+        ChoiceGroup(
+            options = CanvasBackground.entries,
+            selected = background,
+            onSelect = onBackground,
+            label = { option -> option.label() },
+        )
         SectionLabel(stringResource(R.string.more_handedness))
         Spacer(Modifier.height(Spacing.s))
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            val options = Handedness.entries
-            options.forEachIndexed { i, option ->
-                SegmentedButton(
-                    selected = option == handedness,
-                    onClick = { onHandedness(option) },
-                    shape = SegmentedButtonDefaults.itemShape(i, options.size),
-                    label = { Text(stringResource(if (option == Handedness.Right) R.string.more_right_handed else R.string.more_left_handed)) },
-                )
-            }
-        }
+        ChoiceGroup(
+            options = Handedness.entries,
+            selected = handedness,
+            onSelect = onHandedness,
+            label = { option -> stringResource(if (option == Handedness.Right) R.string.more_right_handed else R.string.more_left_handed) },
+        )
         HorizontalDivider(Modifier.padding(vertical = Spacing.m))
         MenuRow(Icons.Rounded.VisibilityOff, stringResource(R.string.more_hide_ui), onHideChrome)
     }
@@ -421,5 +531,15 @@ private fun CanvasBackground.label(): String = stringResource(
         CanvasBackground.Dots -> R.string.background_dots
         CanvasBackground.Grid -> R.string.background_grid
         CanvasBackground.Lined -> R.string.background_lined
+    },
+)
+
+@Composable
+private fun SideButtonAction.label(): String = stringResource(
+    when (this) {
+        SideButtonAction.Eraser -> R.string.pen_button_eraser
+        SideButtonAction.Select -> R.string.pen_button_select
+        SideButtonAction.Eyedropper -> R.string.pen_button_eyedropper
+        SideButtonAction.Off -> R.string.pen_button_off
     },
 )

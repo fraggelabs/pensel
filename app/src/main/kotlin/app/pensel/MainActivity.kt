@@ -16,6 +16,7 @@ class MainActivity : ComponentActivity() {
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
             window.isNavigationBarContrastEnforced = false
         }
+        preferHighestRefreshRate()
         val container = (application as PenselApplication).container
         setContent {
             PenselTheme {
@@ -25,4 +26,21 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+}
+
+/**
+ * Asks for the display's fastest mode (120 Hz on Tab S9+) while Pensel is in front.
+ *
+ * Since Android 15 the system picks the refresh rate per frame from what is animating, and ordinary Compose
+ * animation counts as "normal" – 60 Hz on this panel. Panels, the tool indicator and camera animations then run
+ * at half the screen's rate, while only the canvas (which votes 120 Hz itself) was smooth. A drawing app is
+ * looked at and moved constantly, so it asks for the fast mode for the whole window.
+ */
+private fun ComponentActivity.preferHighestRefreshRate() {
+    val display = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) display else null
+    val current = display?.mode ?: return
+    val fastest = display.supportedModes
+        .filter { it.physicalWidth == current.physicalWidth && it.physicalHeight == current.physicalHeight }
+        .maxByOrNull { it.refreshRate } ?: return
+    window.attributes = window.attributes.also { it.preferredDisplayModeId = fastest.modeId }
 }

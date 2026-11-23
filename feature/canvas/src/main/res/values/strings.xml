@@ -38,12 +38,26 @@
     <string name="color_button">Colour %s</string>
     <string name="color_palette">Palette</string>
     <string name="color_recent">Recent</string>
+    <string name="color_picker">Colour picker: saturation and brightness</string>
+    <string name="color_hex">Hex</string>
+    <string name="color_eyedropper">Pick a colour from the drawing</string>
+    <string name="eyedropper_hint">Tap a stroke to pick its colour</string>
+    <string name="eyedropper_cancel">Cancel</string>
 
     <string name="layers_title">Layers</string>
     <string name="layers_add">New layer</string>
     <string name="layers_default_name">Layer %d</string>
     <string name="layers_hide">Hide layer</string>
     <string name="layers_show">Show layer</string>
+    <string name="layers_opacity">Opacity</string>
+    <string name="layers_move_up">Move up</string>
+    <string name="layers_move_down">Move down</string>
+    <string name="layers_rename">Rename layer</string>
+    <string name="layers_delete">Delete layer</string>
+    <plurals name="layers_strokes">
+        <item quantity="one">%d stroke</item>
+        <item quantity="other">%d strokes</item>
+    </plurals>
 
     <string name="more_background">Background</string>
     <string name="more_handedness">Tool palette</string>
@@ -51,6 +65,13 @@
     <string name="more_left_handed">Left-handed</string>
     <string name="more_hide_ui">Hide interface</string>
     <string name="more_view">View</string>
+    <string name="more_pen_button">S Pen button</string>
+    <string name="pen_button_eraser">Erase</string>
+    <string name="pen_button_select">Select</string>
+    <string name="pen_button_eyedropper">Colour</string>
+    <string name="pen_button_off">Off</string>
+    <string name="more_finger_draws">Draw with finger</string>
+    <string name="more_finger_draws_hint">Off: one finger pans, the pen draws</string>
     <string name="view_fit">Show whole drawing</string>
     <string name="view_reset">Actual size (100 %)</string>
     <string name="view_reset_rotation">Straighten page</string>

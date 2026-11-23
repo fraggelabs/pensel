@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
+import app.pensel.core.model.LayerId
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicLong
@@ -27,6 +28,11 @@ class SketchController(val session: SketchSession) {
         internal set
     var selection by mutableStateOf<SelectionInfo?>(null)
         internal set
+    var layers by mutableStateOf(LayersState())
+        internal set
+    /** True while the eyedropper waits for a tap on the canvas. */
+    var eyedropperActive by mutableStateOf(false)
+        private set
     var busy by mutableStateOf(false)
         private set
 
@@ -39,6 +45,26 @@ class SketchController(val session: SketchSession) {
     fun recolorSelection(argb: Int) = view?.recolorSelection(argb)
     fun setSelectionWidth(factor: Float) = view?.setSelectionWidth(factor)
     fun commitSelectionWidth() = view?.commitSelectionWidth()
+    fun addLayer() = view?.addLayer()
+    fun deleteLayer(id: LayerId) = view?.deleteLayer(id)
+    fun moveLayer(id: LayerId, delta: Int) = view?.moveLayer(id, delta)
+    fun selectLayer(id: LayerId) = view?.selectLayer(id)
+    fun setLayerVisible(id: LayerId, visible: Boolean) = view?.setLayerVisible(id, visible)
+    fun renameLayer(id: LayerId, name: String?) = view?.renameLayer(id, name)
+    fun setLayerOpacity(id: LayerId, opacity: Float) = view?.setLayerOpacity(id, opacity)
+    fun commitLayerOpacity() = view?.commitLayerOpacity()
+
+    /** Picks the colour of the next stroke tapped; [onPicked] gets an opaque ARGB colour, or nothing if no stroke was hit. */
+    fun startEyedropper(onPicked: (Int) -> Unit) {
+        val v = view ?: return
+        eyedropperActive = true
+        v.startEyedropper { argb -> eyedropperActive = false; if (argb != null) onPicked(argb) }
+    }
+
+    fun cancelEyedropper() { view?.cancelEyedropper(); eyedropperActive = false }
+
+    /** Receives colours picked with the pen button. */
+    var onColorPicked: (Int) -> Unit = {}
     fun resetView() = view?.resetView()
     fun resetRotation() = view?.resetRotation()
     fun fitToContent() = view?.fitToContent()
@@ -53,7 +79,7 @@ class SketchController(val session: SketchSession) {
             val ids = AtomicLong(1_000_000_000L + v.document.strokeCount)
             val t0 = SystemClock.elapsedRealtimeNanos()
             val (objs, extent) = withContext(Dispatchers.Default) {
-                SyntheticStrokes.generate(count, seed = v.document.strokeCount + 1) { ids.incrementAndGet() }
+                SyntheticStrokes.generate(count, session.activeLayer, seed = v.document.strokeCount + 1) { ids.incrementAndGet() }
             }
             v.addSynthetic(objs, extent, (SystemClock.elapsedRealtimeNanos() - t0) / 1e6)
         } finally {
@@ -71,6 +97,8 @@ fun SketchSurface(controller: SketchController, config: InkConfig, modifier: Mod
                 view.onView = { controller.viewInfo = it }
                 view.onHistory = { controller.history = it }
                 view.onSelection = { controller.selection = it }
+                view.onLayers = { controller.layers = it }
+                view.onColorPicked = { controller.onColorPicked(it) }
                 controller.view = view
             }
         },
