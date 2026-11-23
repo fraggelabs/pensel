@@ -25,6 +25,14 @@ android {
             matchingFallbacks += listOf("release")
             applicationIdSuffix = ".benchmark"
         }
+        // Like benchmark but not minified (class names must be real for the baseline profile) and in its own
+        // package, so the generator never runs against the user's drawings. See :baselineprofile.
+        create("profiling") {
+            initWith(getByName("benchmark"))
+            isMinifyEnabled = false
+            isShrinkResources = false
+            applicationIdSuffix = ".profiling"
+        }
     }
     buildFeatures {
         buildConfig = true
