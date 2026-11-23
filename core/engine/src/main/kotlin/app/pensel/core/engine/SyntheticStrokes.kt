@@ -1,0 +1,46 @@
+package app.pensel.core.engine
+
+import androidx.ink.brush.InputToolType
+import androidx.ink.strokes.MutableStrokeInputBatch
+import androidx.ink.strokes.Stroke
+import app.pensel.core.model.ArtColor
+import app.pensel.core.model.BrushKind
+import app.pensel.core.model.BrushSettings
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlin.math.sqrt
+import kotlin.random.Random
+
+/** Deterministic benchmark content: hand-like squiggles spread over a square. Safe to call off the main thread. */
+object SyntheticStrokes {
+    private val palette = listOf(0xFF1F1B16, 0xFF2F5DA8, 0xFFC2412D, 0xFF2E7D4F, 0xFF6B4FA3).map { ArtColor(it.toInt()) }
+
+    /** @return the strokes and the side length (world units) of the square they cover. */
+    fun generate(count: Int, seed: Int = 42, idSource: () -> Long): Pair<List<StrokeObject>, Double> {
+        val rnd = Random(seed)
+        // ~1 stroke per 120×120 world units → a dense but readable sketch.
+        val extent = sqrt(count.toDouble()) * 120.0
+        val kinds = listOf(BrushKind.InkPen, BrushKind.InkPen, BrushKind.Pencil, BrushKind.Fineliner, BrushKind.Sketch)
+        val batch = MutableStrokeInputBatch()
+        val result = ArrayList<StrokeObject>(count)
+        repeat(count) {
+            val kind = kinds[rnd.nextInt(kinds.size)]
+            val settings = BrushSettings.defaultFor(kind).let { s -> s.copy(size = s.size * (0.6f + rnd.nextFloat())) }
+            val brush = BrushCatalog.brush(kind, settings, palette[rnd.nextInt(palette.size)], zoom = 1f, density = 2.5f)
+            batch.clear()
+            var x = 0f; var y = 0f
+            var heading = rnd.nextFloat() * 6.283f
+            val points = 30 + rnd.nextInt(40)
+            for (i in 0 until points) {
+                heading += (rnd.nextFloat() - 0.5f) * 0.6f
+                x += cos(heading) * 3f; y += sin(heading) * 3f
+                val pressure = (0.35f + 0.6f * sin(i.toFloat() / points * 3.1416f)).coerceIn(0f, 1f)
+                batch.add(InputToolType.STYLUS, x, y, i * 8L, 0.1f, pressure, 0.4f, 0f)
+            }
+            val ox = (rnd.nextDouble() - 0.5) * extent
+            val oy = (rnd.nextDouble() - 0.5) * extent
+            result += StrokeObject(idSource(), ox, oy, Stroke(brush, batch.toImmutable()))
+        }
+        return result to extent
+    }
+}

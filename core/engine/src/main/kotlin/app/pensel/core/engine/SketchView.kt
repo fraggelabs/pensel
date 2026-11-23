@@ -1,0 +1,553 @@
+package app.pensel.core.engine
+
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.graphics.Matrix
+import android.graphics.Path
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.util.Log
+import android.view.Choreographer
+import android.view.FrameMetrics
+import android.view.MotionEvent
+import android.view.Window
+import android.widget.FrameLayout
+import androidx.ink.authoring.InProgressStrokeId
+import androidx.ink.authoring.InProgressStrokesFinishedListener
+import androidx.ink.authoring.InProgressStrokesView
+import androidx.ink.rendering.android.canvas.CanvasStrokeRenderer
+import androidx.ink.strokes.Stroke
+import androidx.input.motionprediction.MotionEventPredictor
+import app.pensel.core.model.ArtColor
+import app.pensel.core.model.BrushKind
+import app.pensel.core.model.BrushSettings
+import app.pensel.core.model.Camera
+import app.pensel.core.model.CanvasBackground
+import app.pensel.core.model.Tool
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.hypot
+import kotlin.math.sin
+
+/** Everything the canvas needs from the UI layer to start a new stroke. */
+data class InkConfig(
+    val tool: Tool = Tool.Brush(BrushKind.InkPen),
+    val brush: BrushKind = BrushKind.InkPen,
+    val settings: BrushSettings = BrushSettings.defaultFor(BrushKind.InkPen),
+    val color: ArtColor = ArtColor(0xFF1F1B16.toInt()),
+    val background: CanvasBackground = CanvasBackground.Dots,
+)
+
+data class SketchStats(
+    val strokes: Int = 0,
+    val chunks: Int = 0,
+    val visibleChunks: Int = 0,
+    val zoomPercent: Int = 100,
+    val frameP50Ms: Double = 0.0,
+    val frameP95Ms: Double = 0.0,
+    val frameP99Ms: Double = 0.0,
+    val jankPercent: Double = 0.0,
+    val frames: Int = 0,
+    val lastCommitMs: Double = 0.0,
+    val lastHitTestMs: Double = 0.0,
+    val lastLassoMs: Double = 0.0,
+    val selected: Int = 0,
+    val fingerDraws: Boolean = true,
+    val message: String = "",
+)
+
+/**
+ * The drawing surface (spike A/B): wet ink via Ink's front-buffered [InProgressStrokesView], dry ink via
+ * [DryInkView], and all input arbitration – stylus vs finger, palm rejection, pinch/rotate navigation, eraser and
+ * lasso – done here on raw MotionEvents so nothing in Compose gets in between.
+ */
+@SuppressLint("ViewConstructor", "ClickableViewAccessibility")
+class SketchView(context: Context) : FrameLayout(context) {
+    private val textures = PenselTextures()
+    private val renderer = CanvasStrokeRenderer.create(textures)
+    val document = SketchDocument()
+    private val dry = DryInkView(context, document, renderer)
+    private val wet = InProgressStrokesView(context).apply { textureBitmapStore = textures }
+    private val predictor = MotionEventPredictor.newInstance(this)
+    private val density = resources.displayMetrics.density.toDouble()
+
+    var config = InkConfig()
+        set(value) {
+            field = value
+            if (dry.background != value.background) { dry.background = value.background; dry.invalidate() }
+        }
+
+    var onStats: (SketchStats) -> Unit = {}
+    private var stats = SketchStats()
+
+    private var camera = Camera(density = density)
+        set(value) { field = value; dry.camera = value; dry.invalidate() }
+
+    // ------------------------------------------------------------------------------------------ input state
+
+    private enum class Mode { Idle, Drawing, Navigating, Erasing, Lasso }
+    private var mode = Mode.Idle
+    private var drawPointer = -1
+    private var drawIsStylus = false
+    private var drawStartTime = 0L
+    private var strokeId: InProgressStrokeId? = null
+    private val strokeOrigins = HashMap<InProgressStrokeId, Pair<Double, Double>>()
+
+    /** Once a stylus has been seen, fingers navigate instead of drawing (Concepts-style default). */
+    private var fingerDraws = true
+    private var lastStylusTime = -10_000L
+
+    // Navigation: last positions of up to two tracked touch pointers.
+    private val navIds = IntArray(2) { -1 }
+    private var navCount = 0
+    private var lastCx = 0.0; private var lastCy = 0.0; private var lastDist = 0.0; private var lastAngle = 0.0
+    // Two-finger tap → undo.
+    private var tapStart = 0L
+    private var tapMaxPointers = 0
+    private var tapMoved = 0.0
+    private var tapStartCx = 0.0; private var tapStartCy = 0.0
+
+    // Eraser / lasso.
+    private var lastEraseX = 0.0; private var lastEraseY = 0.0
+    private var lassoXs = DoubleArray(256); private var lassoYs = DoubleArray(256); private var lassoN = 0
+    private val lassoPath = Path()
+
+    private val identity = Matrix()
+    private val motionToLocal = Matrix()
+    private val values = FloatArray(9)
+
+    init {
+        addView(dry, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        addView(wet, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        wet.addFinishedStrokesListener(object : InProgressStrokesFinishedListener {
+            override fun onStrokesFinished(strokes: Map<InProgressStrokeId, Stroke>) = commit(strokes)
+        })
+        // Warm up native code and the front buffer before the first touch.
+        wet.eagerInit()
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        // Keep the world point at the centre fixed across rotation / resize.
+        camera = camera.copy(viewportWidth = w.toDouble(), viewportHeight = h.toDouble())
+    }
+
+    // --------------------------------------------------------------------------------------------- commit
+
+    private fun commit(strokes: Map<InProgressStrokeId, Stroke>) {
+        val t0 = SystemClock.elapsedRealtimeNanos()
+        for ((id, stroke) in strokes) {
+            val (ox, oy) = strokeOrigins.remove(id) ?: continue
+            document.add(StrokeObject(document.newId(), ox, oy, stroke))
+        }
+        // Same frame: dry view draws the new strokes, wet view drops them → no flicker on hand-off.
+        dry.invalidate()
+        wet.removeFinishedStrokes(strokes.keys)
+        stats = stats.copy(lastCommitMs = (SystemClock.elapsedRealtimeNanos() - t0) / 1e6)
+        publish()
+    }
+
+    // ---------------------------------------------------------------------------------------------- touch
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        predictor.record(ev)
+        val action = ev.actionMasked
+        val index = ev.actionIndex
+        val pointerId = ev.getPointerId(index)
+        val tool = ev.getToolType(index)
+        val isStylus = tool == MotionEvent.TOOL_TYPE_STYLUS || tool == MotionEvent.TOOL_TYPE_ERASER
+        val isMouse = tool == MotionEvent.TOOL_TYPE_MOUSE
+        val now = SystemClock.uptimeMillis()
+        if (isStylus) { lastStylusTime = now; if (fingerDraws) { fingerDraws = false; publish() } }
+
+        when (action) {
+            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
+                if (action == MotionEvent.ACTION_DOWN) requestUnbufferedDispatch(ev)
+                when {
+                    isStylus || (isMouse && ev.isButtonPressed(MotionEvent.BUTTON_PRIMARY)) -> {
+                        if (mode == Mode.Drawing && !drawIsStylus) cancelActiveStroke(ev)
+                        if (mode == Mode.Navigating) endNavigation()
+                        if (mode == Mode.Idle || mode == Mode.Navigating) beginPointerAction(ev, index, stylus = true)
+                    }
+                    // Palm rejection: the stylus owns the canvas while down and shortly after lifting/hovering.
+                    mode == Mode.Drawing && drawIsStylus -> Unit
+                    now - lastStylusTime < PalmWindowMs && !fingerDraws -> Unit
+                    mode == Mode.Drawing || mode == Mode.Erasing || mode == Mode.Lasso -> {
+                        // A second finger: a young finger stroke was really the start of a pinch.
+                        if (!drawIsStylus) {
+                            if (now - drawStartTime < PinchGraceMs) cancelActiveStroke(ev) else finishActivePointer(ev)
+                            startNavigation(ev)
+                        }
+                    }
+                    mode == Mode.Navigating -> addNavPointer(ev, pointerId)
+                    fingerDraws -> beginPointerAction(ev, index, stylus = false)
+                    else -> startNavigation(ev)
+                }
+            }
+            MotionEvent.ACTION_MOVE -> when (mode) {
+                Mode.Drawing -> strokeId?.let { id ->
+                    if (ev.findPointerIndex(drawPointer) >= 0) wet.addToStroke(ev, drawPointer, id, predictor.predict())
+                }
+                Mode.Erasing -> erase(ev)
+                Mode.Lasso -> extendLasso(ev)
+                Mode.Navigating -> navigate(ev)
+                Mode.Idle -> Unit
+            }
+            MotionEvent.ACTION_POINTER_UP, MotionEvent.ACTION_UP -> {
+                val canceled = ev.flags and MotionEvent.FLAG_CANCELED != 0
+                when {
+                    pointerId == drawPointer && mode == Mode.Drawing ->
+                        if (canceled) cancelActiveStroke(ev) else finishActivePointer(ev)
+                    pointerId == drawPointer && mode == Mode.Erasing -> { mode = Mode.Idle; drawPointer = -1; dry.cursorX = Float.NaN; dry.invalidate() }
+                    pointerId == drawPointer && mode == Mode.Lasso -> finishLasso()
+                    mode == Mode.Navigating -> removeNavPointer(ev, pointerId, lifted = action == MotionEvent.ACTION_UP)
+                }
+                if (action == MotionEvent.ACTION_UP && mode != Mode.Idle && mode != Mode.Navigating) mode = Mode.Idle
+            }
+            MotionEvent.ACTION_CANCEL -> {
+                if (mode == Mode.Drawing) cancelActiveStroke(ev)
+                mode = Mode.Idle; navCount = 0; drawPointer = -1
+            }
+        }
+        return true
+    }
+
+    private fun beginPointerAction(ev: MotionEvent, index: Int, stylus: Boolean) {
+        drawPointer = ev.getPointerId(index)
+        drawIsStylus = stylus
+        drawStartTime = SystemClock.uptimeMillis()
+        val sideButton = ev.isButtonPressed(MotionEvent.BUTTON_STYLUS_PRIMARY) || ev.getToolType(index) == MotionEvent.TOOL_TYPE_ERASER
+        when {
+            sideButton || config.tool is Tool.Eraser -> {
+                mode = Mode.Erasing
+                val inv = camera.localFromScreen()
+                val x = ev.getX(index).toDouble(); val y = ev.getY(index).toDouble()
+                lastEraseX = inv.mapX(x, y); lastEraseY = inv.mapY(x, y)
+                erase(ev)
+            }
+            config.tool is Tool.Lasso -> {
+                mode = Mode.Lasso
+                lassoN = 0; lassoPath.reset()
+                dry.selection = emptyList()
+                extendLasso(ev)
+            }
+            else -> startStroke(ev, index)
+        }
+    }
+
+    private fun startStroke(ev: MotionEvent, index: Int) {
+        mode = Mode.Drawing
+        // Floating origin: the stroke's local (0,0) is the world point under the pen at stroke start.
+        val inv = camera.localFromScreen()
+        val sx = ev.getX(index).toDouble(); val sy = ev.getY(index).toDouble()
+        val ox = inv.mapX(sx, sy); val oy = inv.mapY(sx, sy)
+        camera.localFromScreen(ox, oy).toMatrixValues(values)
+        motionToLocal.setValues(values)
+        val brush = BrushCatalog.brush(config.brush, config.settings, config.color, zoom = camera.zoom.toFloat(), density = density.toFloat())
+        val id = wet.startStroke(ev, drawPointer, brush, motionToLocal, identity)
+        strokeOrigins[id] = ox to oy
+        strokeId = id
+    }
+
+    private fun finishActivePointer(ev: MotionEvent) {
+        if (mode == Mode.Drawing) {
+            strokeId?.let { if (ev.findPointerIndex(drawPointer) >= 0) wet.finishStroke(ev, drawPointer, it) }
+        }
+        strokeId = null; drawPointer = -1; mode = Mode.Idle
+    }
+
+    private fun cancelActiveStroke(ev: MotionEvent) {
+        strokeId?.let { wet.cancelStroke(it, ev); strokeOrigins.remove(it) }
+        strokeId = null; drawPointer = -1; mode = Mode.Idle
+    }
+
+    // ----------------------------------------------------------------------------------------- navigation
+
+    private fun startNavigation(ev: MotionEvent) {
+        mode = Mode.Navigating
+        navCount = 0
+        tapStart = SystemClock.uptimeMillis(); tapMaxPointers = 0; tapMoved = 0.0
+        for (i in 0 until ev.pointerCount) {
+            if (navCount == 2) break
+            if (ev.getToolType(i) == MotionEvent.TOOL_TYPE_FINGER) navIds[navCount++] = ev.getPointerId(i)
+        }
+        tapMaxPointers = navCount
+        rebase(ev)
+        tapStartCx = lastCx; tapStartCy = lastCy
+    }
+
+    private fun addNavPointer(ev: MotionEvent, id: Int) {
+        if (navCount < 2) navIds[navCount++] = id
+        tapMaxPointers = maxOf(tapMaxPointers, navCount)
+        rebase(ev)
+    }
+
+    private fun removeNavPointer(ev: MotionEvent, id: Int, lifted: Boolean) {
+        val idx = navIds.indexOf(id)
+        if (idx in 0 until navCount) {
+            if (idx == 0 && navCount == 2) navIds[0] = navIds[1]
+            navCount--
+        }
+        if (lifted || navCount == 0) {
+            // All fingers up: was it a quick two-finger tap?
+            val dt = SystemClock.uptimeMillis() - tapStart
+            if (tapMaxPointers == 2 && dt < TapMaxMs && tapMoved < TapSlopDp * density) undo()
+            endNavigation()
+        } else rebase(ev, excluding = id)
+    }
+
+    private fun endNavigation() { mode = Mode.Idle; navCount = 0 }
+
+    private fun rebase(ev: MotionEvent, excluding: Int = -1) {
+        var n = 0; var cx = 0.0; var cy = 0.0
+        val xs = DoubleArray(2); val ys = DoubleArray(2)
+        for (k in 0 until navCount) {
+            val i = ev.findPointerIndex(navIds[k]); if (i < 0 || navIds[k] == excluding) continue
+            xs[n] = ev.getX(i).toDouble(); ys[n] = ev.getY(i).toDouble(); cx += xs[n]; cy += ys[n]; n++
+        }
+        if (n == 0) return
+        lastCx = cx / n; lastCy = cy / n
+        if (n == 2) { lastDist = Camera.distance(xs[0], ys[0], xs[1], ys[1]); lastAngle = Camera.angle(xs[0], ys[0], xs[1], ys[1]) }
+    }
+
+    private fun navigate(ev: MotionEvent) {
+        var n = 0; var cx = 0.0; var cy = 0.0
+        val xs = DoubleArray(2); val ys = DoubleArray(2)
+        for (k in 0 until navCount) {
+            val i = ev.findPointerIndex(navIds[k]); if (i < 0) continue
+            xs[n] = ev.getX(i).toDouble(); ys[n] = ev.getY(i).toDouble(); cx += xs[n]; cy += ys[n]; n++
+        }
+        if (n == 0) return
+        cx /= n; cy /= n
+        var scale = 1.0; var rot = 0.0
+        if (n == 2) {
+            val d = Camera.distance(xs[0], ys[0], xs[1], ys[1])
+            val a = Camera.angle(xs[0], ys[0], xs[1], ys[1])
+            if (lastDist > 0) scale = d / lastDist
+            rot = Camera.normalizeAngle(a - lastAngle)
+            lastDist = d; lastAngle = a
+        }
+        tapMoved += hypot(cx - lastCx, cy - lastCy) + abs(scale - 1) * 100
+        camera = camera.transformed(lastCx, lastCy, cx, cy, scaleBy = scale, rotateBy = rot)
+        lastCx = cx; lastCy = cy
+        publish()
+    }
+
+    // ---------------------------------------------------------------------------------------- eraser/lasso
+
+    private fun erase(ev: MotionEvent) {
+        val i = ev.findPointerIndex(drawPointer); if (i < 0) return
+        val inv = camera.localFromScreen()
+        val sx = ev.getX(i).toDouble(); val sy = ev.getY(i).toDouble()
+        val x = inv.mapX(sx, sy); val y = inv.mapY(sx, sy)
+        val radiusPx = 10 * density
+        val t0 = SystemClock.elapsedRealtimeNanos()
+        val hits = document.hitTest(lastEraseX, lastEraseY, x, y, radiusPx / camera.scale)
+        val ms = (SystemClock.elapsedRealtimeNanos() - t0) / 1e6
+        hits.forEach(document::remove)
+        lastEraseX = x; lastEraseY = y
+        dry.cursorX = sx.toFloat(); dry.cursorY = sy.toFloat(); dry.cursorRadius = radiusPx.toFloat()
+        dry.invalidate()
+        stats = stats.copy(lastHitTestMs = ms)
+        if (hits.isNotEmpty()) publish()
+    }
+
+    private fun extendLasso(ev: MotionEvent) {
+        val i = ev.findPointerIndex(drawPointer); if (i < 0) return
+        val inv = camera.localFromScreen()
+        for (h in 0..ev.historySize) {
+            val sx = (if (h < ev.historySize) ev.getHistoricalX(i, h) else ev.getX(i))
+            val sy = (if (h < ev.historySize) ev.getHistoricalY(i, h) else ev.getY(i))
+            if (lassoN == lassoXs.size) { lassoXs = lassoXs.copyOf(lassoN * 2); lassoYs = lassoYs.copyOf(lassoN * 2) }
+            lassoXs[lassoN] = inv.mapX(sx.toDouble(), sy.toDouble()); lassoYs[lassoN] = inv.mapY(sx.toDouble(), sy.toDouble()); lassoN++
+            if (lassoPath.isEmpty) lassoPath.moveTo(sx, sy) else lassoPath.lineTo(sx, sy)
+        }
+        dry.lassoPath = lassoPath
+        dry.invalidate()
+    }
+
+    private fun finishLasso() {
+        val t0 = SystemClock.elapsedRealtimeNanos()
+        val selected = document.lasso(lassoXs, lassoYs, lassoN)
+        val ms = (SystemClock.elapsedRealtimeNanos() - t0) / 1e6
+        Log.i(Tag, "lasso: ${selected.size} of ${document.strokeCount} strokes in %.2f ms".format(ms))
+        dry.selection = selected
+        dry.lassoPath = null
+        mode = Mode.Idle; drawPointer = -1
+        dry.invalidate()
+        stats = stats.copy(lastLassoMs = ms, selected = selected.size)
+        publish()
+    }
+
+    // ----------------------------------------------------------------------------------- hover and mouse
+
+    override fun dispatchGenericMotionEvent(ev: MotionEvent): Boolean {
+        val tool = ev.getToolType(0)
+        when (ev.actionMasked) {
+            MotionEvent.ACTION_HOVER_ENTER, MotionEvent.ACTION_HOVER_MOVE -> if (tool == MotionEvent.TOOL_TYPE_STYLUS || tool == MotionEvent.TOOL_TYPE_ERASER) {
+                lastStylusTime = SystemClock.uptimeMillis()
+                dry.cursorX = ev.x; dry.cursorY = ev.y
+                dry.cursorRadius = if (config.tool is Tool.Eraser || ev.isButtonPressed(MotionEvent.BUTTON_STYLUS_PRIMARY)) (10 * density).toFloat()
+                else (config.settings.size * density / 2).toFloat()
+                dry.invalidate()
+                return true
+            }
+            MotionEvent.ACTION_HOVER_EXIT -> { dry.cursorX = Float.NaN; dry.invalidate(); return true }
+            MotionEvent.ACTION_SCROLL -> {
+                val v = ev.getAxisValue(MotionEvent.AXIS_VSCROLL).toDouble()
+                val x = ev.x.toDouble(); val y = ev.y.toDouble()
+                camera = if (ev.metaState and android.view.KeyEvent.META_CTRL_ON != 0) camera.transformed(x, y, x, y, rotateBy = v * PI / 36)
+                else camera.transformed(x, y, x, y, scaleBy = Math.pow(1.15, v))
+                publish()
+                return true
+            }
+        }
+        return super.dispatchGenericMotionEvent(ev)
+    }
+
+    // -------------------------------------------------------------------------------------------- actions
+
+    fun undo() {
+        if (document.removeLast() != null) { dry.selection = emptyList(); dry.invalidate(); publish() }
+    }
+
+    fun clear() {
+        document.clear(); dry.selection = emptyList(); dry.invalidate()
+        stats = stats.copy(selected = 0); publish()
+    }
+
+    fun deleteSelection() {
+        dry.selection.forEach(document::remove); dry.selection = emptyList(); dry.invalidate()
+        stats = stats.copy(selected = 0); publish()
+    }
+
+    fun resetView() { camera = camera.copy(centerX = 0.0, centerY = 0.0, zoom = 1.0, rotation = 0.0); publish() }
+
+    /** Adds synthetic content (built off the main thread) and frames it. */
+    fun addSynthetic(objs: List<StrokeObject>, extent: Double, genMs: Double) {
+        val t0 = SystemClock.elapsedRealtimeNanos()
+        document.addAll(objs)
+        val addMs = (SystemClock.elapsedRealtimeNanos() - t0) / 1e6
+        // Show the whole generated area.
+        val fit = minOf(camera.viewportWidth, camera.viewportHeight) / (extent * density)
+        camera = camera.copy(centerX = 0.0, centerY = 0.0, zoom = fit.coerceIn(Camera.MinZoom, 1.0), rotation = 0.0)
+        val msg = "${objs.size} streck genererade på %.0f ms (index %.1f ms)".format(genMs, addMs)
+        Log.i(Tag, msg)
+        stats = stats.copy(message = msg)
+        publish()
+    }
+
+    // ---------------------------------------------------------------------------------------- benchmark
+
+    /**
+     * Scripted pan / pinch-zoom / rotate for [durationMs] while collecting frame metrics. Reproducible numbers for
+     * the spike report (logcat tag PenselSpike).
+     */
+    fun runBenchmark(durationMs: Long = 8_000) {
+        val start = camera
+        frameTimes.clear()
+        val t0 = SystemClock.uptimeMillis()
+        val choreographer = Choreographer.getInstance()
+        val callback = object : Choreographer.FrameCallback {
+            override fun doFrame(frameTimeNanos: Long) {
+                val t = (SystemClock.uptimeMillis() - t0).toDouble() / durationMs
+                if (t >= 1.0) {
+                    camera = start
+                    val s = summary()
+                    val msg = "BENCH strokes=${document.strokeCount} chunks=${document.chunkCount} frames=${s.frames} " +
+                        "p50=%.2f p95=%.2f p99=%.2f ms, >8.3 ms: %.1f %%".format(s.p50, s.p95, s.p99, s.jank)
+                    Log.i(Tag, msg)
+                    stats = stats.copy(message = msg); publish()
+                    return
+                }
+                // Zoom out 1 → 1/12 → 1 (log-space), slow rotation, circular pan.
+                val zoom = start.zoom * Math.pow(12.0, -sin(t * PI))
+                camera = start.copy(
+                    zoom = zoom,
+                    rotation = sin(t * 2 * PI) * 0.6,
+                    centerX = start.centerX + cos(t * 4 * PI) * 300 / zoom,
+                    centerY = start.centerY + sin(t * 4 * PI) * 300 / zoom,
+                )
+                choreographer.postFrameCallback(this)
+            }
+        }
+        choreographer.postFrameCallback(callback)
+    }
+
+    // -------------------------------------------------------------------------------------- frame metrics
+
+    private val frameTimes = ArrayList<Double>()
+    private var metricsWindow: Window? = null
+    private val metricsListener = Window.OnFrameMetricsAvailableListener { _, metrics, _ ->
+        val ms = metrics.getMetric(FrameMetrics.TOTAL_DURATION) / 1e6
+        synchronized(frameTimes) { frameTimes += ms; if (frameTimes.size > 2_000) frameTimes.subList(0, 1_000).clear() }
+    }
+
+    private data class Summary(val frames: Int, val p50: Double, val p95: Double, val p99: Double, val jank: Double)
+
+    private fun summary(): Summary {
+        val sorted = synchronized(frameTimes) { frameTimes.sorted() }
+        if (sorted.isEmpty()) return Summary(0, 0.0, 0.0, 0.0, 0.0)
+        fun p(q: Double) = sorted[((sorted.size - 1) * q).toInt()]
+        // 120 Hz budget.
+        val jank = sorted.count { it > 8.34 } * 100.0 / sorted.size
+        return Summary(sorted.size, p(0.5), p(0.95), p(0.99), jank)
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        metricsWindow = context.findActivity()?.window?.also {
+            it.addOnFrameMetricsAvailableListener(metricsListener, Handler(Looper.getMainLooper()))
+        }
+        publish()
+    }
+
+    override fun onDetachedFromWindow() {
+        metricsWindow?.removeOnFrameMetricsAvailableListener(metricsListener)
+        metricsWindow = null
+        super.onDetachedFromWindow()
+    }
+
+    private var publishPending = false
+
+    /** Coalesces stats updates to at most one per frame. */
+    private fun publish() {
+        if (publishPending) return
+        publishPending = true
+        postOnAnimation {
+            publishPending = false
+            val s = summary()
+            stats = stats.copy(
+                strokes = document.strokeCount,
+                chunks = document.chunkCount,
+                visibleChunks = dry.lastVisibleChunks,
+                zoomPercent = (camera.zoom * 100).toInt(),
+                frameP50Ms = s.p50, frameP95Ms = s.p95, frameP99Ms = s.p99, jankPercent = s.jank, frames = s.frames,
+                fingerDraws = fingerDraws,
+            )
+            onStats(stats)
+        }
+    }
+
+    fun resetFrameStats() { synchronized(frameTimes) { frameTimes.clear() }; publish() }
+
+    fun setFingerDraws(enabled: Boolean) { fingerDraws = enabled; lastStylusTime = -10_000L; publish() }
+
+    companion object {
+        const val Tag = "PenselSpike"
+        const val PalmWindowMs = 400L
+        const val PinchGraceMs = 250L
+        const val TapMaxMs = 250L
+        const val TapSlopDp = 20.0
+    }
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
