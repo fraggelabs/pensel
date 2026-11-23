@@ -38,6 +38,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -132,6 +133,8 @@ private fun CanvasScreen(state: CanvasUiState, actions: CanvasViewModel, onBack:
                 }
             }
         }
+        // Colours picked with the pen button become the drawing colour.
+        SideEffect { sketch.onColorPicked = { actions.selectColor(ArtColor(it)) } }
         SelectionBar(
             selection = sketch.selection,
             panels = panels,
@@ -451,6 +454,10 @@ private fun MoreButton(state: CanvasUiState, actions: CanvasViewModel, panels: E
                 onFit = { panels.close(); sketch.fitToContent() },
                 onResetView = { panels.close(); sketch.resetView() },
                 onResetRotation = { panels.close(); sketch.resetRotation() },
+                sideButton = state.toolSettings.sideButton,
+                onSideButton = { action -> actions.updateTools { it.copy(sideButton = action) } },
+                fingerDraws = sketch.stats.fingerDraws,
+                onFingerDraws = { sketch.setFingerDraws(it) },
                 onHideChrome = {
                     panels.close()
                     actions.setChromeHidden(true)

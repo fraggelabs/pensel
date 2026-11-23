@@ -69,6 +69,7 @@ import app.pensel.core.model.CanvasBackground
 import app.pensel.core.model.Handedness
 import app.pensel.core.model.LassoMode
 import app.pensel.core.model.SelectionShape
+import app.pensel.core.model.SideButtonAction
 import app.pensel.core.model.ToolSettings
 import app.pensel.core.model.supportsPressure
 import app.pensel.core.engine.LayerInfo
@@ -461,13 +462,39 @@ internal fun MorePanel(
     onResetView: () -> Unit,
     onResetRotation: () -> Unit,
     onHideChrome: () -> Unit,
+    sideButton: SideButtonAction,
+    onSideButton: (SideButtonAction) -> Unit,
+    fingerDraws: Boolean,
+    onFingerDraws: (Boolean) -> Unit,
 ) {
-    Column(Modifier.padding(PanelPadding)) {
+    Column(Modifier.padding(PanelPadding).verticalScroll(rememberScrollState())) {
         SectionLabel(stringResource(R.string.more_view))
         Spacer(Modifier.height(Spacing.xs))
         MenuRow(Icons.Rounded.FitScreen, stringResource(R.string.view_fit), onFit)
         MenuRow(Icons.Rounded.CenterFocusStrong, stringResource(R.string.view_reset), onResetView)
         MenuRow(Icons.Rounded.Rotate90DegreesCcw, stringResource(R.string.view_reset_rotation), onResetRotation, enabled = rotated)
+        HorizontalDivider(Modifier.padding(vertical = Spacing.m))
+        // Pen and fingers: general input settings live here, tool settings on the tools themselves.
+        SectionLabel(stringResource(R.string.more_pen_button))
+        Spacer(Modifier.height(Spacing.s))
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            val options = SideButtonAction.entries
+            options.forEachIndexed { i, option ->
+                SegmentedButton(
+                    selected = option == sideButton,
+                    onClick = { onSideButton(option) },
+                    shape = SegmentedButtonDefaults.itemShape(i, options.size),
+                    label = { Text(option.label(), maxLines = 1) },
+                )
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(top = Spacing.s), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(R.string.more_finger_draws), style = MaterialTheme.typography.bodyLarge)
+                Text(stringResource(R.string.more_finger_draws_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Switch(checked = fingerDraws, onCheckedChange = onFingerDraws)
+        }
         HorizontalDivider(Modifier.padding(vertical = Spacing.m))
         SectionLabel(stringResource(R.string.more_background))
         Spacer(Modifier.height(Spacing.s))
@@ -525,5 +552,15 @@ private fun CanvasBackground.label(): String = stringResource(
         CanvasBackground.Dots -> R.string.background_dots
         CanvasBackground.Grid -> R.string.background_grid
         CanvasBackground.Lined -> R.string.background_lined
+    },
+)
+
+@Composable
+private fun SideButtonAction.label(): String = stringResource(
+    when (this) {
+        SideButtonAction.Eraser -> R.string.pen_button_eraser
+        SideButtonAction.Select -> R.string.pen_button_select
+        SideButtonAction.Eyedropper -> R.string.pen_button_eyedropper
+        SideButtonAction.Off -> R.string.pen_button_off
     },
 )

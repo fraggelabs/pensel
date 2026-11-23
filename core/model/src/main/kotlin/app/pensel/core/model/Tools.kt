@@ -83,6 +83,10 @@ enum class LassoMode(val coverage: Float) {
 @Serializable
 enum class SelectionShape { Freehand, Rectangle }
 
+/** What holding the stylus button does. */
+@Serializable
+enum class SideButtonAction { Eraser, Select, Eyedropper, Off }
+
 /** Settings of the non-brush tools. */
 @Serializable
 data class ToolSettings(
@@ -90,6 +94,8 @@ data class ToolSettings(
     val eraserSize: Float = 20f,
     val lassoMode: LassoMode = LassoMode.Partly,
     val selectionShape: SelectionShape = SelectionShape.Freehand,
+    /** What holding the S Pen button does while drawing. */
+    val sideButton: SideButtonAction = SideButtonAction.Eraser,
 ) {
     companion object {
         val EraserSizeRange = 6f..120f

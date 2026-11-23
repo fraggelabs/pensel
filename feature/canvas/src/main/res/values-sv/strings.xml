@@ -65,6 +65,13 @@
     <string name="more_left_handed">Vänsterhänt</string>
     <string name="more_hide_ui">Dölj gränssnittet</string>
     <string name="more_view">Vy</string>
+    <string name="more_pen_button">S Pen-knappen</string>
+    <string name="pen_button_eraser">Sudda</string>
+    <string name="pen_button_select">Markera</string>
+    <string name="pen_button_eyedropper">Pipett</string>
+    <string name="pen_button_off">Av</string>
+    <string name="more_finger_draws">Rita med fingret</string>
+    <string name="more_finger_draws_hint">Av: ett finger panorerar, pennan ritar</string>
     <string name="view_fit">Visa hela ritningen</string>
     <string name="view_reset">Verklig storlek (100 %)</string>
     <string name="view_reset_rotation">Räta upp sidan</string>

@@ -38,6 +38,7 @@ import app.pensel.core.model.Affine2D
 import app.pensel.core.model.SelectionFrame
 import app.pensel.core.model.SelectionGestures
 import app.pensel.core.model.SelectionShape
+import app.pensel.core.model.SideButtonAction
 import app.pensel.core.model.LayerId
 import android.view.KeyEvent
 import kotlin.math.PI
@@ -116,6 +117,8 @@ class SketchView(context: Context, private val session: SketchSession) : FrameLa
     var onView: (ViewInfo) -> Unit = {}
     var onHistory: (HistoryState) -> Unit = {}
     var onLayers: (LayersState) -> Unit = {}
+    /** A colour picked with the pen button (eyedropper), as opaque ARGB. */
+    var onColorPicked: (Int) -> Unit = {}
     /** Where the selection is on screen (for the action bar), or null when nothing is selected. */
     var onSelection: (SelectionInfo?) -> Unit = {}
     private var stats = SketchStats()
@@ -259,7 +262,8 @@ class SketchView(context: Context, private val session: SketchSession) : FrameLa
         val isStylus = tool == MotionEvent.TOOL_TYPE_STYLUS || tool == MotionEvent.TOOL_TYPE_ERASER
         val isMouse = tool == MotionEvent.TOOL_TYPE_MOUSE
         val now = SystemClock.uptimeMillis()
-        if (isStylus) { lastStylusTime = now; if (fingerDraws) { fingerDraws = false; publish() } }
+        // The first stylus touch switches fingers to navigation – unless the user chose a finger mode themselves.
+        if (isStylus) { lastStylusTime = now; if (fingerDraws && !session.fingerModeChosen) { fingerDraws = false; publish() } }
 
         when (action) {
             // Eyedropper: the next touch picks a colour instead of drawing, and the rest of that gesture is ignored.
@@ -353,17 +357,26 @@ class SketchView(context: Context, private val session: SketchSession) : FrameLa
         drawIsStylus = stylus
         drawStartTime = SystemClock.uptimeMillis()
         val sideButton = ev.isButtonPressed(MotionEvent.BUTTON_STYLUS_PRIMARY) || ev.getToolType(index) == MotionEvent.TOOL_TYPE_ERASER
-        val handle = if (sideButton) null else handleAt(ev.getX(index).toDouble(), ev.getY(index).toDouble())
+        // Holding the pen's button swaps in another tool for this stroke (set in the ⋯ menu); Off ignores the button.
+        val side = if (sideButton) config.tools.sideButton.takeIf { it != SideButtonAction.Off } else null
+        val handle = if (side != null) null else handleAt(ev.getX(index).toDouble(), ev.getY(index).toDouble())
         when {
+            side == SideButtonAction.Eyedropper -> {
+                val inv = camera.localFromScreen()
+                val sx = ev.getX(index).toDouble(); val sy = ev.getY(index).toDouble()
+                mode = Mode.Picking
+                document.topmostAt(inv.mapX(sx, sy), inv.mapY(sx, sy), TapHitDp * density / camera.scale)
+                    ?.let { onColorPicked(it.spec.argb or 0xFF000000.toInt()) }
+            }
             handle != null -> beginTransform(ev, index, handle)
-            sideButton || config.tool is Tool.Eraser -> {
+            side == SideButtonAction.Eraser || (side == null && config.tool is Tool.Eraser) -> {
                 mode = Mode.Erasing
                 val inv = camera.localFromScreen()
                 val x = ev.getX(index).toDouble(); val y = ev.getY(index).toDouble()
                 lastEraseX = inv.mapX(x, y); lastEraseY = inv.mapY(x, y)
                 erase(ev)
             }
-            config.tool is Tool.Lasso -> {
+            side == SideButtonAction.Select || (side == null && config.tool is Tool.Lasso) -> {
                 mode = Mode.Lasso
                 lassoN = 0; lassoPath.reset()
                 lassoStartX = ev.getX(index); lassoStartY = ev.getY(index)
@@ -895,7 +908,8 @@ class SketchView(context: Context, private val session: SketchSession) : FrameLa
             MotionEvent.ACTION_HOVER_ENTER, MotionEvent.ACTION_HOVER_MOVE -> if (tool == MotionEvent.TOOL_TYPE_STYLUS || tool == MotionEvent.TOOL_TYPE_ERASER) {
                 lastStylusTime = SystemClock.uptimeMillis()
                 dry.cursorX = ev.x; dry.cursorY = ev.y
-                dry.cursorRadius = if (config.tool is Tool.Eraser || ev.isButtonPressed(MotionEvent.BUTTON_STYLUS_PRIMARY)) eraserRadiusPx().toFloat()
+                val sideEraser = ev.isButtonPressed(MotionEvent.BUTTON_STYLUS_PRIMARY) && config.tools.sideButton == SideButtonAction.Eraser
+                dry.cursorRadius = if (config.tool is Tool.Eraser || sideEraser) eraserRadiusPx().toFloat()
                 else (config.settings.size * density / 2).toFloat()
                 dry.invalidate()
                 return true
@@ -1066,7 +1080,7 @@ class SketchView(context: Context, private val session: SketchSession) : FrameLa
 
     fun resetFrameStats() { synchronized(frameTimes) { frameTimes.clear() }; publish() }
 
-    fun changeFingerDraws(enabled: Boolean) { fingerDraws = enabled; lastStylusTime = -10_000L; publish() }
+    fun changeFingerDraws(enabled: Boolean) { fingerDraws = enabled; session.fingerModeChosen = true; lastStylusTime = -10_000L; publish() }
 
     companion object {
         const val Tag = "PenselSpike"

@@ -21,6 +21,8 @@ class SketchSession {
     /** Last camera, or null before the first layout. The viewport size is re-applied on attach. */
     internal var camera: Camera? = null
     internal var fingerDraws = true
+    /** Set once the user picks a finger mode, so a stylus touch no longer switches it automatically. */
+    internal var fingerModeChosen = false
 }
 
 /** Process-wide sessions keyed by project id. */

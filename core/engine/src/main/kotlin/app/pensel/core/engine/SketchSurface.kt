@@ -62,6 +62,9 @@ class SketchController(val session: SketchSession) {
     }
 
     fun cancelEyedropper() { view?.cancelEyedropper(); eyedropperActive = false }
+
+    /** Receives colours picked with the pen button. */
+    var onColorPicked: (Int) -> Unit = {}
     fun resetView() = view?.resetView()
     fun resetRotation() = view?.resetRotation()
     fun fitToContent() = view?.fitToContent()
@@ -95,6 +98,7 @@ fun SketchSurface(controller: SketchController, config: InkConfig, modifier: Mod
                 view.onHistory = { controller.history = it }
                 view.onSelection = { controller.selection = it }
                 view.onLayers = { controller.layers = it }
+                view.onColorPicked = { controller.onColorPicked(it) }
                 controller.view = view
             }
         },

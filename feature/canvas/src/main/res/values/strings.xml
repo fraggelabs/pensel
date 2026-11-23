@@ -65,6 +65,13 @@
     <string name="more_left_handed">Left-handed</string>
     <string name="more_hide_ui">Hide interface</string>
     <string name="more_view">View</string>
+    <string name="more_pen_button">S Pen button</string>
+    <string name="pen_button_eraser">Erase</string>
+    <string name="pen_button_select">Select</string>
+    <string name="pen_button_eyedropper">Colour</string>
+    <string name="pen_button_off">Off</string>
+    <string name="more_finger_draws">Draw with finger</string>
+    <string name="more_finger_draws_hint">Off: one finger pans, the pen draws</string>
     <string name="view_fit">Show whole drawing</string>
     <string name="view_reset">Actual size (100 %)</string>
     <string name="view_reset_rotation">Straighten page</string>
