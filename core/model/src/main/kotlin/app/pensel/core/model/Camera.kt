@@ -47,9 +47,23 @@ data class Affine2D(
         out[6] = 0f; out[7] = 0f; out[8] = 1f
     }
 
+    /** Linear part only (no translation). */
+    val linear: Affine2D get() = copy(tx = 0.0, ty = 0.0)
+
+    /** Uniform scale factor of a similarity transform (rotation + uniform scale). */
+    val uniformScale: Double get() = kotlin.math.sqrt(kotlin.math.abs(a * d - b * c))
+
     companion object {
         val Identity = Affine2D()
         fun translation(x: Double, y: Double) = Affine2D(tx = x, ty = y)
+        fun scaling(s: Double) = Affine2D(a = s, d = s)
+        fun rotation(radians: Double): Affine2D {
+            val cs = cos(radians); val sn = sin(radians)
+            return Affine2D(a = cs, b = sn, c = -sn, d = cs)
+        }
+
+        /** [m] applied around the pivot ([px], [py]) instead of the origin. */
+        fun around(px: Double, py: Double, m: Affine2D): Affine2D = translation(px, py) * m * translation(-px, -py)
     }
 }
 

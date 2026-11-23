@@ -15,6 +15,7 @@ import androidx.ink.rendering.android.canvas.CanvasStrokeRenderer
 import app.pensel.core.model.Affine2D
 import app.pensel.core.model.Camera
 import app.pensel.core.model.CanvasBackground
+import app.pensel.core.model.SelectionFrame
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -64,7 +65,6 @@ internal class DryInkView(
         style = Paint.Style.STROKE; color = 0xFF3D6FD8.toInt(); strokeWidth = 2f * resources.displayMetrics.density
         pathEffect = DashPathEffect(floatArrayOf(12f, 8f), 0f)
     }
-    private val selectionFill = Paint().apply { color = 0x1A3D6FD8 }
     private val cursorPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE; color = 0x992A2622.toInt(); strokeWidth = resources.displayMetrics.density
     }
@@ -181,17 +181,25 @@ internal class DryInkView(
 
     /** Draws a chunk's strokes into [canvas] whose space is chunk-local × [scale]. */
     private fun drawChunkContent(canvas: Canvas, chunk: Chunk, scale: Double) {
-        for (s in chunk.strokes) {
-            val dx = (s.originX - chunk.originX) * scale
-            val dy = (s.originY - chunk.originY) * scale
+        for (s in chunk.strokes) drawStroke(canvas, s, chunk.originX, chunk.originY, scale)
+    }
+
+    /** Draws [s] into a canvas whose space is (world − ([ox], [oy])) × [scale]. */
+    private fun drawStroke(canvas: Canvas, s: StrokeObject, ox: Double, oy: Double, scale: Double) {
+        val dx = (s.originX - ox) * scale
+        val dy = (s.originY - oy) * scale
+        if (s.transform == Affine2D.Identity) {
             strokeMatrix.setScale(scale.toFloat(), scale.toFloat())
             strokeMatrix.postTranslate(dx.toFloat(), dy.toFloat())
-            canvas.save()
-            canvas.concat(strokeMatrix)
-            // The renderer needs the full stroke→canvas transform for anti-aliasing; the canvas already has it.
-            renderer.draw(canvas, s.stroke, strokeMatrix)
-            canvas.restore()
+        } else {
+            (Affine2D(a = scale, d = scale, tx = dx, ty = dy) * s.transform).toMatrixValues(values)
+            strokeMatrix.setValues(values)
         }
+        canvas.save()
+        canvas.concat(strokeMatrix)
+        // The renderer needs the full stroke→canvas transform for anti-aliasing; the canvas already has it.
+        renderer.draw(canvas, s.stroke, strokeMatrix)
+        canvas.restore()
     }
 
     private fun drawChunkDirect(canvas: Canvas, chunk: Chunk) = drawChunkContent(canvas, chunk, chunk.recordedScale.takeIf { it > 0 } ?: 1.0)
@@ -241,28 +249,121 @@ internal class DryInkView(
         canvas.restore()
     }
 
+    // ------------------------------------------------------------------------------------------ selection
+
+    /** Box around the current selection (world units), or null when nothing is selected. */
+    var selectionFrame: SelectionFrame? = null
+    /** Handles are hidden while a transform is being dragged. */
+    var handlesVisible = true
+
+    // While a selection is dragged its strokes are taken out of the chunks and replayed from one recording under a
+    // live transform, so moving thousands of strokes never re-records chunks frame by frame.
+    private var liveNode: RenderNode? = null
+    private var liveAnchorX = 0.0
+    private var liveAnchorY = 0.0
+    private var liveScale = 1.0
+    /** World transform applied to the live selection since the gesture started. */
+    var liveTransform: Affine2D = Affine2D.Identity
+
+    fun beginLive(strokes: List<StrokeObject>, anchorX: Double, anchorY: Double) {
+        endLive()
+        val scale = bucketScale(camera.scale)
+        var x0 = Double.POSITIVE_INFINITY; var y0 = Double.POSITIVE_INFINITY
+        var x1 = Double.NEGATIVE_INFINITY; var y1 = Double.NEGATIVE_INFINITY
+        for (s in strokes) { x0 = minOf(x0, s.minX); y0 = minOf(y0, s.minY); x1 = maxOf(x1, s.maxX); y1 = maxOf(y1, s.maxY) }
+        val pad = 4.0
+        val left = floor((x0 - anchorX) * scale - pad).toInt(); val top = floor((y0 - anchorY) * scale - pad).toInt()
+        val right = ceil((x1 - anchorX) * scale + pad).toInt(); val bottom = ceil((y1 - anchorY) * scale + pad).toInt()
+        val node = RenderNode("selection").apply {
+            setClipToBounds(false)
+            setPosition(left, top, maxOf(right, left + 1), maxOf(bottom, top + 1))
+        }
+        val rc = node.beginRecording()
+        try {
+            rc.translate(-left.toFloat(), -top.toFloat())
+            for (s in strokes) drawStroke(rc, s, anchorX, anchorY, scale)
+        } finally {
+            node.endRecording()
+        }
+        liveNode = node; liveAnchorX = anchorX; liveAnchorY = anchorY; liveScale = scale
+        liveTransform = Affine2D.Identity
+    }
+
+    fun endLive() {
+        liveNode?.discardDisplayList()
+        liveNode = null
+        liveTransform = Affine2D.Identity
+    }
+
+    private fun drawLiveSelection(canvas: Canvas) {
+        val node = liveNode ?: return
+        // screen ← anchor-relative (camera) · live transform in anchor-relative coordinates · 1/recording scale
+        val rel = Affine2D.translation(-liveAnchorX, -liveAnchorY) * liveTransform * Affine2D.translation(liveAnchorX, liveAnchorY)
+        val m = camera.screenFromLocal(liveAnchorX, liveAnchorY) * rel * Affine2D.scaling(1 / liveScale)
+        m.toMatrixValues(values)
+        chunkMatrix.setValues(values)
+        canvas.save()
+        canvas.concat(chunkMatrix)
+        if (canvas.isHardwareAccelerated) canvas.drawRenderNode(node)
+        canvas.restore()
+    }
+
+    private val framePath = Path()
+    private val frameXs = FloatArray(4)
+    private val frameYs = FloatArray(4)
+
+    private fun drawSelectionFrame(canvas: Canvas) {
+        val base = selectionFrame ?: return
+        val frame = if (liveNode != null) base.transformed(liveTransform) else base
+        val m = camera.screenFromLocal()
+        framePath.reset()
+        for (i in 0 until 4) {
+            frameXs[i] = m.mapX(frame.cornerX(i), frame.cornerY(i)).toFloat()
+            frameYs[i] = m.mapY(frame.cornerX(i), frame.cornerY(i)).toFloat()
+            if (i == 0) framePath.moveTo(frameXs[i], frameYs[i]) else framePath.lineTo(frameXs[i], frameYs[i])
+        }
+        framePath.close()
+        canvas.drawPath(framePath, frameFill)
+        canvas.drawPath(framePath, frameStroke)
+        if (!handlesVisible) return
+        val density = resources.displayMetrics.density
+        // Rotation handle: a short stem out of the top edge's middle.
+        val topMidX = (frameXs[0] + frameXs[1]) / 2; val topMidY = (frameYs[0] + frameYs[1]) / 2
+        val hx = m.mapX(frame.rotationHandleX(RotationHandleDp * density / camera.scale), frame.rotationHandleY(RotationHandleDp * density / camera.scale)).toFloat()
+        val hy = m.mapY(frame.rotationHandleX(RotationHandleDp * density / camera.scale), frame.rotationHandleY(RotationHandleDp * density / camera.scale)).toFloat()
+        canvas.drawLine(topMidX, topMidY, hx, hy, frameSolid)
+        drawHandle(canvas, hx, hy, density)
+        for (i in 0 until 4) drawHandle(canvas, frameXs[i], frameYs[i], density)
+    }
+
+    private fun drawHandle(canvas: Canvas, x: Float, y: Float, density: Float) {
+        canvas.drawCircle(x, y, HandleDp * density, handleFill)
+        canvas.drawCircle(x, y, HandleDp * density, frameSolid)
+    }
+
+    private val frameFill = Paint().apply { color = 0x123D6FD8 }
+    private val frameStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE; color = 0xFF3D6FD8.toInt(); strokeWidth = 1.5f * resources.displayMetrics.density
+        pathEffect = DashPathEffect(floatArrayOf(10f, 6f), 0f)
+    }
+    private val frameSolid = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE; color = 0xFF3D6FD8.toInt(); strokeWidth = 2f * resources.displayMetrics.density
+    }
+    private val handleFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
+
     // ------------------------------------------------------------------------------------------- overlays
 
     private fun drawOverlays(canvas: Canvas) {
-        if (selection.isNotEmpty()) {
-            val m = camera.screenFromLocal()
-            for (s in selection) {
-                // Selection boxes in screen space (axis-aligned in world → rotated on screen).
-                val path = Path()
-                val cs = doubleArrayOf(s.minX, s.minY, s.maxX, s.minY, s.maxX, s.maxY, s.minX, s.maxY)
-                for (i in 0 until 4) {
-                    val x = m.mapX(cs[i * 2], cs[i * 2 + 1]).toFloat(); val y = m.mapY(cs[i * 2], cs[i * 2 + 1]).toFloat()
-                    if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
-                }
-                path.close()
-                canvas.drawPath(path, selectionFill)
-            }
-        }
+        drawLiveSelection(canvas)
+        drawSelectionFrame(canvas)
         lassoPath?.let { canvas.drawPath(it, overlayPaint) }
         if (!cursorX.isNaN()) canvas.drawCircle(cursorX, cursorY, cursorRadius.coerceAtLeast(2f), cursorPaint)
     }
 
     companion object {
+        /** Corner handle radius and rotation handle distance, in dp on screen. */
+        const val HandleDp = 7f
+        const val RotationHandleDp = 32.0
         /** Max time per frame spent refreshing chunk recordings after a zoom change. */
         const val RecordBudgetMs = 4L
         /** Largest chunk (in recorded pixels per side) cached as a texture layer – 2048² × 4 B = 16 MB at most. */

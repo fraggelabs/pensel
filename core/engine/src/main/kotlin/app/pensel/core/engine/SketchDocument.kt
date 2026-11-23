@@ -10,6 +10,7 @@ import androidx.ink.strokes.Stroke
 import androidx.ink.strokes.StrokeInput
 import app.pensel.core.model.BrushSpec
 import app.pensel.core.model.PolygonMask
+import app.pensel.core.model.Affine2D
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
@@ -18,6 +19,10 @@ import kotlin.math.max
  * One vector stroke. Ink geometry is in *local* float coordinates; [originX]/[originY] place it in the
  * double-precision world (floating origin). [id] is also the stacking order: higher ids are drawn on top.
  * [spec] describes the brush so the look can be regenerated from the raw input.
+ *
+ * [transform] maps local stroke coordinates to an offset from the origin: world = origin + transform · local.
+ * Moving, scaling and rotating an object only changes origin and transform – the pen data is never rewritten,
+ * so edits are lossless. Objects are immutable; an edit replaces the object with a new one of the same [id].
  */
 class StrokeObject(
     val id: Long,
@@ -25,6 +30,8 @@ class StrokeObject(
     val originY: Double,
     val stroke: Stroke,
     val spec: BrushSpec,
+    val transform: Affine2D = Affine2D.Identity,
+    cachedPoints: FloatArray? = null,
 ) {
     // World-space bounds (doubles), cached for culling, spatial lookup and hit pre-filtering.
     val minX: Double
@@ -37,25 +44,59 @@ class StrokeObject(
         if (box == null) {
             minX = originX; minY = originY; maxX = originX; maxY = originY
         } else {
-            minX = originX + box.xMin; minY = originY + box.yMin
-            maxX = originX + box.xMax; maxY = originY + box.yMax
+            var x0 = Double.POSITIVE_INFINITY; var y0 = Double.POSITIVE_INFINITY
+            var x1 = Double.NEGATIVE_INFINITY; var y1 = Double.NEGATIVE_INFINITY
+            for (i in 0 until 4) {
+                val lx = (if (i and 1 == 0) box.xMin else box.xMax).toDouble()
+                val ly = (if (i < 2) box.yMin else box.yMax).toDouble()
+                val x = transform.mapX(lx, ly); val y = transform.mapY(lx, ly)
+                if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y
+            }
+            minX = originX + x0; minY = originY + y0
+            maxX = originX + x1; maxY = originY + y1
         }
     }
 
     val centerX get() = (minX + maxX) / 2
     val centerY get() = (minY + maxY) / 2
 
+    private var pointCache = cachedPoints
+
     /** Local input positions as x,y pairs – read once, since per-point access through Ink is a JNI call each. */
-    val points: FloatArray by lazy(LazyThreadSafetyMode.NONE) {
-        val inputs = stroke.inputs
-        val input = StrokeInput()
-        FloatArray(inputs.size * 2).also { out ->
-            for (i in 0 until inputs.size) {
-                inputs.populate(i, input)
-                out[2 * i] = input.x; out[2 * i + 1] = input.y
+    val points: FloatArray
+        get() = pointCache ?: run {
+            val inputs = stroke.inputs
+            val input = StrokeInput()
+            FloatArray(inputs.size * 2).also { out ->
+                for (i in 0 until inputs.size) {
+                    inputs.populate(i, input)
+                    out[2 * i] = input.x; out[2 * i + 1] = input.y
+                }
+                pointCache = out
             }
         }
-    }
+
+    /** World x of local point ([lx], [ly]). */
+    fun worldX(lx: Double, ly: Double): Double = originX + transform.mapX(lx, ly)
+    fun worldY(lx: Double, ly: Double): Double = originY + transform.mapY(lx, ly)
+
+    /** This object after the world transform [m] (a move, scale or rotation of the selection). Same id. */
+    fun transformedBy(m: Affine2D): StrokeObject = StrokeObject(
+        id = id,
+        // The origin travels with the content, so the stored transform stays free of large translations.
+        originX = m.mapX(originX, originY),
+        originY = m.mapY(originX, originY),
+        stroke = stroke,
+        spec = spec,
+        transform = m.linear * transform,
+        cachedPoints = pointCache,
+    )
+
+    /** Same geometry, new look (colour, width, brush). Same id. */
+    fun restyled(stroke: Stroke, spec: BrushSpec) = StrokeObject(id, originX, originY, stroke, spec, transform, pointCache)
+
+    /** A copy with a new identity, shifted by ([dx], [dy]) world units. */
+    fun duplicate(newId: Long, dx: Double, dy: Double) = StrokeObject(newId, originX + dx, originY + dy, stroke, spec, transform, pointCache)
 }
 
 /**
@@ -133,7 +174,8 @@ class SketchDocument {
 
     fun removeAll(objs: List<StrokeObject>) = objs.forEach(::remove)
 
-    fun contains(obj: StrokeObject): Boolean = order.binarySearchById(obj.id) >= 0
+    /** Whether this exact object (not just an object with its id) is in the document. */
+    fun contains(obj: StrokeObject): Boolean = order.binarySearchById(obj.id).let { it >= 0 && order[it] === obj }
 
     private fun insertSorted(list: ArrayList<StrokeObject>, obj: StrokeObject) {
         // New strokes almost always go on top: check the end first.
@@ -205,11 +247,14 @@ class SketchDocument {
         forChunksIn(qx0, qy0, qx1, qy1) { chunk ->
             for (s in chunk.strokes) {
                 if (s.maxX < qx0 || s.minX > qx1 || s.maxY < qy0 || s.minY > qy1) continue
+                // Into the stroke's local space, where the Ink mesh lives (inverse of origin + transform).
+                val inv = s.transform.inverse()
+                val ax = x0 - s.originX; val ay = y0 - s.originY; val bx = x1 - s.originX; val by = y1 - s.originY
                 val seg = ImmutableSegment(
-                    ImmutableVec((x0 - s.originX).toFloat(), (y0 - s.originY).toFloat()),
-                    ImmutableVec((x1 - s.originX).toFloat(), (y1 - s.originY).toFloat()),
+                    ImmutableVec(inv.mapX(ax, ay).toFloat(), inv.mapY(ax, ay).toFloat()),
+                    ImmutableVec(inv.mapX(bx, by).toFloat(), inv.mapY(bx, by).toFloat()),
                 )
-                val area = ImmutableParallelogram.fromSegmentAndPadding(seg, radius.toFloat())
+                val area = ImmutableParallelogram.fromSegmentAndPadding(seg, (radius / s.transform.uniformScale).toFloat())
                 if (s.stroke.shape.intersects(area, AffineTransform.IDENTITY)) hits += s
             }
         }
@@ -235,7 +280,7 @@ class SketchDocument {
                 if (count == 0) continue
                 var inside = 0
                 for (i in 0 until count) {
-                    if (mask.contains(s.originX + pts[2 * i], s.originY + pts[2 * i + 1])) inside++
+                    if (mask.contains(s.worldX(pts[2 * i].toDouble(), pts[2 * i + 1].toDouble()), s.worldY(pts[2 * i].toDouble(), pts[2 * i + 1].toDouble()))) inside++
                 }
                 if (inside >= threshold * count) result += s
             }
