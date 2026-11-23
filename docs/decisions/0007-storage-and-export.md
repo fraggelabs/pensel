@@ -83,6 +83,16 @@ and by driving the app (drawing, killing the process, reopening, exporting).
   DataStore as JSON. They are saved when the app stops or the canvas closes. Brushes added later keep their
   defaults.
 
+### D8 – Theme setting
+- System, Light or Dark, chosen in ⋯ on the canvas or with the theme button in the gallery bar, and kept in
+  DataStore. It is read before the first frame, so the app never flashes in the wrong theme. The ThemeMode support in
+  `PenselTheme` existed since phase 1a, but there was no way to choose a theme until now.
+- The system bar icons follow the app theme, not the system one. Over the canvas they stay dark, because the paper
+  is always light.
+- Fix found while testing in light theme: a selected tool whose indicator was borrowed by an open panel kept its
+  white "selected" icon colour and vanished on the light bar. Items now use the selection colour only while the
+  group's indicator is actually on them.
+
 ## Measurements (Tab S9+)
 
 | What | Debug build | Benchmark build |

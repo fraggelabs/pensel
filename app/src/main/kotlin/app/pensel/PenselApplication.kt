@@ -8,6 +8,9 @@ import app.pensel.feature.canvas.export.ImageExporter
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import app.pensel.core.designsystem.theme.ThemeMode
 
 /** Manual dependency container – the app is small enough that a DI framework would only add build cost. */
 class AppContainer(context: Context) {
@@ -19,9 +22,22 @@ class AppContainer(context: Context) {
     val settings = AppSettings(context)
     val exporter = ImageExporter(context)
 
+    /** The theme the user picked (plan §2.9). Read once at start, before the first frame, so it never flashes. */
+    val theme = MutableStateFlow(ThemeMode.System)
+
+    fun setTheme(mode: ThemeMode) {
+        theme.value = mode
+        appScope.launch { settings.put(KeyTheme, mode.name) }
+    }
+
+    suspend fun loadTheme() {
+        settings.get(KeyTheme)?.let { saved -> ThemeMode.entries.firstOrNull { it.name == saved } }?.let { theme.value = it }
+    }
+
     companion object {
         /** The drawing that was open when the app last stopped, so a crash or kill reopens it (plan §2.9). */
         const val KeyOpenProject = "open_project"
+        private const val KeyTheme = "theme"
     }
 }
 

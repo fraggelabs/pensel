@@ -85,6 +85,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.pensel.core.designsystem.icon.PenselIcons
+import app.pensel.core.designsystem.component.ThemeMenuButton
 import app.pensel.core.designsystem.theme.Radii
 import app.pensel.core.designsystem.theme.Spacing
 import app.pensel.core.model.ProjectId
@@ -153,7 +154,10 @@ fun GalleryScreen(
                         }
                     }
                 },
-                actions = { if (state.projects.size > 1) SortButton(state.sort, onSort) },
+                actions = {
+                    if (state.projects.size > 1) SortButton(state.sort, onSort)
+                    ThemeMenuButton()
+                },
                 scrollBehavior = scrollBehavior,
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
             )

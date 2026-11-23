@@ -64,6 +64,7 @@ import androidx.compose.ui.unit.dp
 import app.pensel.core.designsystem.component.ToolToggle
 import app.pensel.core.designsystem.component.SelectionColors
 import app.pensel.core.designsystem.component.ChoiceGroup
+import app.pensel.core.designsystem.component.ThemeChoiceGroup
 import app.pensel.core.designsystem.theme.Radii
 import app.pensel.core.designsystem.theme.Spacing
 import app.pensel.core.model.ArtColor
@@ -505,6 +506,10 @@ internal fun MorePanel(
             onSelect = onHandedness,
             label = { option -> stringResource(if (option == Handedness.Right) R.string.more_right_handed else R.string.more_left_handed) },
         )
+        // App theme (chrome only; the paper and artwork never change with it).
+        SectionLabel(stringResource(app.pensel.core.designsystem.R.string.theme_title))
+        Spacer(Modifier.height(Spacing.s))
+        ThemeChoiceGroup()
         HorizontalDivider(Modifier.padding(vertical = Spacing.m))
         MenuRow(Icons.Rounded.VisibilityOff, stringResource(R.string.more_hide_ui), onHideChrome)
     }
