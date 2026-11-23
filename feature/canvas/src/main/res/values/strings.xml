@@ -38,6 +38,11 @@
     <string name="color_button">Colour %s</string>
     <string name="color_palette">Palette</string>
     <string name="color_recent">Recent</string>
+    <string name="color_picker">Colour picker: saturation and brightness</string>
+    <string name="color_hex">Hex</string>
+    <string name="color_eyedropper">Pick a colour from the drawing</string>
+    <string name="eyedropper_hint">Tap a stroke to pick its colour</string>
+    <string name="eyedropper_cancel">Cancel</string>
 
     <string name="layers_title">Layers</string>
     <string name="layers_add">New layer</string>

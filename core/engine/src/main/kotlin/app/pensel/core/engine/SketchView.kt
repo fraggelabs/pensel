@@ -137,7 +137,7 @@ class SketchView(context: Context, private val session: SketchSession) : FrameLa
 
     // ------------------------------------------------------------------------------------------ input state
 
-    private enum class Mode { Idle, Drawing, Navigating, Erasing, Lasso, Transforming }
+    private enum class Mode { Idle, Drawing, Navigating, Erasing, Lasso, Transforming, Picking }
     private var mode = Mode.Idle
     private var drawPointer = -1
     private var drawIsStylus = false
@@ -262,9 +262,19 @@ class SketchView(context: Context, private val session: SketchSession) : FrameLa
         if (isStylus) { lastStylusTime = now; if (fingerDraws) { fingerDraws = false; publish() } }
 
         when (action) {
+            // Eyedropper: the next touch picks a colour instead of drawing, and the rest of that gesture is ignored.
+            MotionEvent.ACTION_DOWN if eyedropper != null -> {
+                val inv = camera.localFromScreen()
+                val sx = ev.getX(index).toDouble(); val sy = ev.getY(index).toDouble()
+                val hit = document.topmostAt(inv.mapX(sx, sy), inv.mapY(sx, sy), TapHitDp * density / camera.scale)
+                val callback = eyedropper; eyedropper = null
+                mode = Mode.Picking
+                callback?.invoke(hit?.spec?.argb?.or(0xFF000000.toInt()))
+            }
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
                 if (action == MotionEvent.ACTION_DOWN) { requestUnbufferedDispatch(ev); cancelAnimation() }
                 when {
+                    mode == Mode.Picking -> Unit
                     // Mouse: right or middle drag pans.
                     isMouse && (ev.isButtonPressed(MotionEvent.BUTTON_SECONDARY) || ev.isButtonPressed(MotionEvent.BUTTON_TERTIARY)) ->
                         if (mode == Mode.Idle) startNavigation(ev)
@@ -304,6 +314,7 @@ class SketchView(context: Context, private val session: SketchSession) : FrameLa
                 Mode.Lasso -> extendLasso(ev)
                 Mode.Navigating -> navigate(ev)
                 Mode.Transforming -> updateTransform(ev)
+                Mode.Picking -> Unit
                 Mode.Idle -> Unit
             }
             MotionEvent.ACTION_POINTER_UP, MotionEvent.ACTION_UP -> {
@@ -821,6 +832,13 @@ class SketchView(context: Context, private val session: SketchSession) : FrameLa
     }
 
     fun clearSelection() { if (dry.selection.isNotEmpty() && mode != Mode.Transforming) setSelection(emptyList()) }
+
+    /** Pending eyedropper: called once with the colour (opaque ARGB) of the stroke tapped next, or null for none. */
+    private var eyedropper: ((Int?) -> Unit)? = null
+
+    fun startEyedropper(onPicked: (Int?) -> Unit) { eyedropper = onPicked }
+
+    fun cancelEyedropper() { eyedropper = null }
 
     /** Copies the selection a little down and to the right and selects the copies. */
     fun duplicateSelection() {

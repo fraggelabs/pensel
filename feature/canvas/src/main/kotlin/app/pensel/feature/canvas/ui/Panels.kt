@@ -83,6 +83,8 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.material.icons.rounded.Colorize
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -261,15 +263,32 @@ internal fun LassoPanel(settings: ToolSettings, onChange: ((ToolSettings) -> Too
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun ColorPanel(current: ArtColor, recent: List<ArtColor>, onSelect: (ArtColor) -> Unit) {
-    Column(Modifier.padding(PanelPadding)) {
+internal fun ColorPanel(
+    current: ArtColor,
+    recent: List<ArtColor>,
+    onSelect: (ArtColor) -> Unit,
+    /** Live preview while dragging in the picker; null hides the picker (e.g. when recolouring a selection). */
+    onPreview: ((ArtColor) -> Unit)? = null,
+    /** Starts the eyedropper; null hides the button. */
+    onEyedropper: (() -> Unit)? = null,
+) {
+    Column(Modifier.padding(PanelPadding).verticalScroll(rememberScrollState())) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Surface(shape = CircleShape, color = current.toComposeColor(), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), modifier = Modifier.size(40.dp)) {}
             Spacer(Modifier.width(Spacing.m))
-            Column {
+            Column(Modifier.weight(1f)) {
                 Text(stringResource(R.string.color_title), style = MaterialTheme.typography.titleMedium)
-                Text(current.toHex(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (onPreview == null) Text(current.toHex(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            if (onEyedropper != null) {
+                IconButton(onClick = onEyedropper) { Icon(Icons.Rounded.Colorize, contentDescription = stringResource(R.string.color_eyedropper)) }
+            }
+        }
+        if (onPreview != null) {
+            Spacer(Modifier.height(Spacing.m))
+            HsvPicker(current, onChange = onPreview, onDone = onSelect)
+            Spacer(Modifier.height(Spacing.s))
+            HexField(current, onSelect)
         }
         SectionLabel(stringResource(R.string.color_palette))
         Spacer(Modifier.height(Spacing.s))
@@ -284,6 +303,24 @@ internal fun ColorPanel(current: ArtColor, recent: List<ArtColor>, onSelect: (Ar
             }
         }
     }
+}
+
+/** Hex input: applies as soon as the text is a valid colour, and follows colour changes made elsewhere. */
+@Composable
+private fun HexField(current: ArtColor, onSelect: (ArtColor) -> Unit) {
+    var text by remember { mutableStateOf(current.toHex()) }
+    LaunchedEffect(current) { if (ArtColor.parseHex(text)?.argb?.and(0xFFFFFF) != current.argb and 0xFFFFFF) text = current.toHex() }
+    OutlinedTextField(
+        value = text,
+        onValueChange = { value ->
+            text = value.take(7)
+            ArtColor.parseHex(text)?.takeIf { text.trim().removePrefix("#").length == 6 }?.let(onSelect)
+        },
+        singleLine = true,
+        label = { Text(stringResource(R.string.color_hex)) },
+        isError = ArtColor.parseHex(text) == null,
+        modifier = Modifier.fillMaxWidth(),
+    )
 }
 
 @Composable

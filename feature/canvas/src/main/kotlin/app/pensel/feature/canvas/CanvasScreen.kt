@@ -25,6 +25,9 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Redo
 import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Colorize
+import app.pensel.core.model.ArtColor
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material3.HorizontalDivider
@@ -111,6 +114,22 @@ private fun CanvasScreen(state: CanvasUiState, actions: CanvasViewModel, onBack:
         if (LocalInspectionMode.current.not() && LocalCanvasDevTools.current) {
             Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(Spacing.chromeInset)) {
                 SpikeHud(sketch, Modifier.align(Alignment.TopCenter).padding(top = 64.dp))
+            }
+        }
+        // Eyedropper waiting for a tap: say so, and offer a way out.
+        AnimatedVisibility(
+            visible = sketch.eyedropperActive,
+            enter = fadeIn(), exit = fadeOut(),
+            modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(Spacing.chromeInset),
+        ) {
+            Box(Modifier.fillMaxSize()) {
+                FloatingChrome(Modifier.align(Alignment.BottomCenter)) {
+                    Row(Modifier.padding(start = Spacing.l, end = Spacing.xs), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.Colorize, contentDescription = null, modifier = Modifier.size(20.dp))
+                        Text(stringResource(R.string.eyedropper_hint), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = Spacing.s))
+                        ChromeIconButton(Icons.Rounded.Close, stringResource(R.string.eyedropper_cancel), onClick = { sketch.cancelEyedropper() })
+                    }
+                }
             }
         }
         SelectionBar(
@@ -365,7 +384,18 @@ private fun ColorButton(state: CanvasUiState, actions: CanvasViewModel, panels: 
         state = panels,
         contentDescription = stringResource(R.string.color_button, state.color.toHex()),
         placement = placement,
-        panelContent = { ColorPanel(state.color, state.recentColors, onSelect = actions::selectColor) },
+        panelContent = {
+            ColorPanel(
+                state.color,
+                state.recentColors,
+                onSelect = actions::selectColor,
+                onPreview = actions::previewColor,
+                onEyedropper = {
+                    panels.close()
+                    actions.sketch.startEyedropper { actions.selectColor(ArtColor(it)) }
+                },
+            )
+        },
     ) {
         Surface(
             shape = CircleShape,

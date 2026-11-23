@@ -66,6 +66,9 @@ class CanvasViewModel(
 
     fun updateTools(transform: (ToolSettings) -> ToolSettings) = state.update { it.copy(toolSettings = transform(it.toolSettings)) }
 
+    /** Shows [color] as current without adding it to the recent colours (live picker preview). */
+    fun previewColor(color: ArtColor) = state.update { it.copy(color = color) }
+
     fun selectColor(color: ArtColor) = state.update {
         it.copy(color = color, recentColors = (listOf(color) + it.recentColors.filterNot { c -> c == color }).take(MaxRecentColors))
     }

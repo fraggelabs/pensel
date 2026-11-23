@@ -30,6 +30,9 @@ class SketchController(val session: SketchSession) {
         internal set
     var layers by mutableStateOf(LayersState())
         internal set
+    /** True while the eyedropper waits for a tap on the canvas. */
+    var eyedropperActive by mutableStateOf(false)
+        private set
     var busy by mutableStateOf(false)
         private set
 
@@ -50,6 +53,15 @@ class SketchController(val session: SketchSession) {
     fun renameLayer(id: LayerId, name: String?) = view?.renameLayer(id, name)
     fun setLayerOpacity(id: LayerId, opacity: Float) = view?.setLayerOpacity(id, opacity)
     fun commitLayerOpacity() = view?.commitLayerOpacity()
+
+    /** Picks the colour of the next stroke tapped; [onPicked] gets an opaque ARGB colour, or nothing if no stroke was hit. */
+    fun startEyedropper(onPicked: (Int) -> Unit) {
+        val v = view ?: return
+        eyedropperActive = true
+        v.startEyedropper { argb -> eyedropperActive = false; if (argb != null) onPicked(argb) }
+    }
+
+    fun cancelEyedropper() { view?.cancelEyedropper(); eyedropperActive = false }
     fun resetView() = view?.resetView()
     fun resetRotation() = view?.resetRotation()
     fun fitToContent() = view?.fitToContent()
