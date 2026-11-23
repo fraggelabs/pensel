@@ -6,4 +6,11 @@
     <string name="theme_dark">Mörkt</string>
 
     <string name="panel_close">Stäng panelen</string>
+
+    <string name="colors_title">Färger</string>
+    <string name="colors_pensel">Pensel</string>
+    <string name="colors_system">System</string>
+    <string name="colors_pensel_menu">Penselfärger</string>
+    <string name="colors_system_menu">Systemfärger</string>
+    <string name="colors_system_note">Från bakgrundsbilden eller enhetens färgpalett. Kontrasten kan variera.</string>
 </resources>

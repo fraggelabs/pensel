@@ -65,6 +65,8 @@ import app.pensel.core.designsystem.component.ToolToggle
 import app.pensel.core.designsystem.component.SelectionColors
 import app.pensel.core.designsystem.component.ChoiceGroup
 import app.pensel.core.designsystem.component.ThemeChoiceGroup
+import app.pensel.core.designsystem.component.ColorSourceChoiceGroup
+import app.pensel.core.designsystem.theme.systemColorsAvailable
 import app.pensel.core.designsystem.theme.Radii
 import app.pensel.core.designsystem.theme.Spacing
 import app.pensel.core.model.ArtColor
@@ -514,6 +516,11 @@ internal fun MorePanel(
         SectionLabel(stringResource(app.pensel.core.designsystem.R.string.theme_title))
         Spacer(Modifier.height(Spacing.s))
         ThemeChoiceGroup()
+        if (systemColorsAvailable) {
+            SectionLabel(stringResource(app.pensel.core.designsystem.R.string.colors_title))
+            Spacer(Modifier.height(Spacing.s))
+            ColorSourceChoiceGroup()
+        }
         HorizontalDivider(Modifier.padding(vertical = Spacing.m))
         MenuRow(Icons.Rounded.VisibilityOff, stringResource(R.string.more_hide_ui), onHideChrome)
     }
