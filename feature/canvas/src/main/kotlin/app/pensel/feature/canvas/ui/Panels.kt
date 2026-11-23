@@ -245,7 +245,7 @@ internal fun ColorPanel(
 ) {
     Column(Modifier.padding(PanelPadding).verticalScroll(rememberScrollState())) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Surface(shape = CircleShape, color = current.toComposeColor(), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), modifier = Modifier.size(40.dp)) {}
+            ColorDot(current, 40.dp)
             Spacer(Modifier.width(Spacing.m))
             Column(Modifier.weight(1f)) {
                 Text(stringResource(R.string.color_title), style = MaterialTheme.typography.titleMedium)
@@ -309,7 +309,7 @@ private fun Swatch(color: ArtColor, selected: Boolean, onClick: () -> Unit) {
         onClick = onClick,
         shape = RoundedCornerShape(corner),
         color = c,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        border = swatchBorder(c),
         modifier = Modifier
             .size(SwatchSize)
             .semantics {

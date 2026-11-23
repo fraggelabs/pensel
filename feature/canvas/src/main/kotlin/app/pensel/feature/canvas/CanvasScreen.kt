@@ -14,6 +14,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import app.pensel.core.model.ExportArea
 import app.pensel.feature.canvas.ui.ExportDialog
+import app.pensel.feature.canvas.ui.ColorDot
 import app.pensel.feature.canvas.ui.PaperColor
 import kotlinx.coroutines.delay
 import androidx.compose.animation.fadeIn
@@ -488,12 +489,7 @@ private fun ColorButton(state: CanvasUiState, actions: CanvasViewModel, panels: 
             )
         },
     ) {
-        Surface(
-            shape = CircleShape,
-            color = state.color.toComposeColor(),
-            border = BorderStroke(2.dp, MaterialTheme.colorScheme.outlineVariant),
-            modifier = Modifier.size(30.dp),
-        ) {}
+        ColorDot(state.color, 32.dp)
     }
 }
 
