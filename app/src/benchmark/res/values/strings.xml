@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Distinct launcher name so the measurement build is not mistaken for the debug build. -->
+    <string name="app_name" translatable="false">Pensel Bench</string>
+</resources>
