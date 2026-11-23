@@ -36,3 +36,57 @@ data class BrushSettings(
         }
     }
 }
+
+/**
+ * Everything needed to regenerate one stroke's look from its raw input. Stored per stroke, so brush, size and colour
+ * can be changed later without losing the original pen data.
+ */
+@Serializable
+data class BrushSpec(
+    val kind: BrushKind,
+    /** Tip size in world units (the slider value divided by the zoom the stroke was drawn at). */
+    val size: Float,
+    /** Colour with the brush opacity already in the alpha channel. */
+    val argb: Int,
+    /** 0..1 */
+    val smoothing: Float,
+    val pressureEnabled: Boolean,
+) {
+    companion object {
+        fun of(kind: BrushKind, settings: BrushSettings, color: ArtColor, zoom: Float): BrushSpec {
+            val alpha = (settings.opacity.coerceIn(0f, 1f) * 255 + 0.5f).toInt()
+            return BrushSpec(
+                kind = kind,
+                size = settings.size / zoom,
+                argb = (color.argb and 0x00FFFFFF) or (alpha shl 24),
+                smoothing = settings.smoothing.coerceIn(0f, 1f),
+                pressureEnabled = settings.pressureEnabled && kind.supportsPressure,
+            )
+        }
+    }
+}
+
+/** Whether the brush reacts to stylus pressure at all (the pressure switch is hidden otherwise). */
+val BrushKind.supportsPressure: Boolean
+    get() = this == BrushKind.InkPen || this == BrushKind.Pencil || this == BrushKind.Sketch
+
+/** How much of a stroke must lie inside the lasso for it to be selected. */
+@Serializable
+enum class LassoMode(val coverage: Float) {
+    /** At least half of the stroke. */
+    Partly(0.5f),
+    /** The whole stroke. */
+    Fully(1f),
+}
+
+/** Settings of the non-brush tools. */
+@Serializable
+data class ToolSettings(
+    /** Eraser diameter in dp on screen. */
+    val eraserSize: Float = 20f,
+    val lassoMode: LassoMode = LassoMode.Partly,
+) {
+    companion object {
+        val EraserSizeRange = 6f..120f
+    }
+}

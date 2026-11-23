@@ -68,7 +68,7 @@ fun ToolIndicatorHost(selectedKey: Any?, modifier: Modifier = Modifier, content:
         animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
         label = "indicatorAlpha",
     )
-    val color = MaterialTheme.colorScheme.secondaryContainer
+    val color = MaterialTheme.colorScheme.primary
     Box(
         modifier
             .onGloballyPositioned { state.host = it }

@@ -52,7 +52,6 @@ import app.pensel.core.designsystem.component.ExpandingToolButton
 import app.pensel.core.designsystem.component.FloatingChrome
 import app.pensel.core.designsystem.component.LayoutClass
 import app.pensel.core.designsystem.component.PanelPlacement
-import app.pensel.core.designsystem.component.ToolToggle
 import app.pensel.core.designsystem.component.ToolIndicatorHost
 import app.pensel.core.designsystem.component.toolIndicatorTarget
 import app.pensel.core.designsystem.icon.PenselIcons
@@ -63,6 +62,8 @@ import app.pensel.core.model.Handedness
 import app.pensel.core.model.Tool
 import app.pensel.feature.canvas.ui.BrushPanel
 import app.pensel.feature.canvas.ui.ColorPanel
+import app.pensel.feature.canvas.ui.EraserPanel
+import app.pensel.feature.canvas.ui.LassoPanel
 import app.pensel.feature.canvas.ui.LayersPanel
 import app.pensel.feature.canvas.ui.MorePanel
 import app.pensel.feature.canvas.ui.ZoomChip
@@ -98,6 +99,7 @@ private fun CanvasScreen(state: CanvasUiState, actions: CanvasViewModel, onBack:
         settings = state.activeBrushSettings,
         color = state.color,
         background = state.background,
+        tools = state.toolSettings,
     )
 
     ExpandingPanelHost(panels, Modifier.fillMaxSize()) {
@@ -147,7 +149,7 @@ private fun LargeChrome(state: CanvasUiState, actions: CanvasViewModel, panels: 
 
         FloatingChrome(Modifier.align(Alignment.TopEnd)) {
             Row(Modifier.padding(horizontal = Spacing.xs), verticalAlignment = Alignment.CenterVertically) {
-                UndoRedo(sketch::undo)
+                UndoRedo(sketch)
                 LayersButton(state, actions, panels, PanelPlacement.Below)
                 MoreButton(state, actions, panels, PanelPlacement.Below)
             }
@@ -166,13 +168,11 @@ private fun LargeChrome(state: CanvasUiState, actions: CanvasViewModel, panels: 
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(Spacing.xxs),
             ) {
-                BrushKind.entries.forEach { kind ->
-                    ToolToggle(kind.icon, kind.label(), selected = state.tool == Tool.Brush(kind), onClick = { actions.selectTool(Tool.Brush(kind)) }, indicatorKey = Tool.Brush(kind))
-                }
-                ToolToggle(PenselIcons.Eraser, stringResource(R.string.tool_eraser), selected = state.tool == Tool.Eraser, onClick = { actions.selectTool(Tool.Eraser) }, indicatorKey = Tool.Eraser)
-                ToolToggle(PenselIcons.Lasso, stringResource(R.string.tool_lasso), selected = state.tool == Tool.Lasso, onClick = { actions.selectTool(Tool.Lasso) }, indicatorKey = Tool.Lasso)
+                // Tap a tool to pick it; tap the picked tool again (or long-press any tool) for its settings.
+                BrushKind.entries.forEach { kind -> BrushToolButton(kind, state, actions, panels, panelSide) }
+                EraserToolButton(state, actions, panels, panelSide)
+                LassoToolButton(state, actions, panels, panelSide)
                 HorizontalDivider(Modifier.padding(vertical = Spacing.xs).size(width = 28.dp, height = 1.dp))
-                BrushSettingsButton(state, actions, panels, panelSide, showPicker = false)
                 ColorButton(state, actions, panels, panelSide)
             }
             }
@@ -197,10 +197,10 @@ private fun TitleIsland(name: String, onBack: () -> Unit, modifier: Modifier = M
 }
 
 @Composable
-private fun UndoRedo(onUndo: () -> Unit) {
-    // Spike: undo removes the last stroke. Redo arrives with the command history (phase 3).
-    ChromeIconButton(Icons.AutoMirrored.Rounded.Undo, stringResource(R.string.canvas_undo), onClick = onUndo)
-    ChromeIconButton(Icons.AutoMirrored.Rounded.Redo, stringResource(R.string.canvas_redo), onClick = {}, enabled = false)
+private fun UndoRedo(sketch: SketchController) {
+    val history = sketch.history
+    ChromeIconButton(Icons.AutoMirrored.Rounded.Undo, stringResource(R.string.canvas_undo), onClick = { sketch.undo() }, enabled = history.canUndo)
+    ChromeIconButton(Icons.AutoMirrored.Rounded.Redo, stringResource(R.string.canvas_redo), onClick = { sketch.redo() }, enabled = history.canRedo)
 }
 
 // ------------------------------------------------------------------------------------------------ phone
@@ -220,7 +220,7 @@ private fun CompactChrome(state: CanvasUiState, actions: CanvasViewModel, panels
         }
         FloatingChrome(Modifier.align(Alignment.TopEnd)) {
             Row(Modifier.padding(horizontal = Spacing.xs), verticalAlignment = Alignment.CenterVertically) {
-                UndoRedo(sketch::undo)
+                UndoRedo(sketch)
                 MoreButton(state, actions, panels, PanelPlacement.Below)
             }
         }
@@ -235,8 +235,8 @@ private fun CompactChrome(state: CanvasUiState, actions: CanvasViewModel, panels
                 horizontalArrangement = Arrangement.spacedBy(Spacing.xxs),
             ) {
                 BrushSettingsButton(state, actions, panels, PanelPlacement.Above, showPicker = true, selected = state.tool is Tool.Brush, modifier = Modifier.toolIndicatorTarget(BrushSlot))
-                ToolToggle(PenselIcons.Eraser, stringResource(R.string.tool_eraser), selected = state.tool == Tool.Eraser, onClick = { actions.selectTool(Tool.Eraser) }, indicatorKey = Tool.Eraser)
-                ToolToggle(PenselIcons.Lasso, stringResource(R.string.tool_lasso), selected = state.tool == Tool.Lasso, onClick = { actions.selectTool(Tool.Lasso) }, indicatorKey = Tool.Lasso)
+                EraserToolButton(state, actions, panels, PanelPlacement.Above)
+                LassoToolButton(state, actions, panels, PanelPlacement.Above)
                 ColorButton(state, actions, panels, PanelPlacement.Above)
                 LayersButton(state, actions, panels, PanelPlacement.Above)
             }
@@ -246,6 +246,65 @@ private fun CompactChrome(state: CanvasUiState, actions: CanvasViewModel, panels
 }
 
 // ------------------------------------------------------------------------------------------------ shared buttons
+
+/** A brush in the tool rail. Its panel holds that brush's own settings. */
+@Composable
+private fun BrushToolButton(kind: BrushKind, state: CanvasUiState, actions: CanvasViewModel, panels: ExpandingPanelState, placement: PanelPlacement) {
+    val tool = Tool.Brush(kind)
+    ExpandingToolButton(
+        key = tool,
+        state = panels,
+        contentDescription = stringResource(R.string.tool_with_settings, kind.label()),
+        placement = placement,
+        selected = state.tool == tool,
+        onSelect = { actions.selectTool(tool) },
+        indicatorKey = tool,
+        panelContent = {
+            BrushPanel(
+                kind = kind,
+                settings = state.brushSettings.getValue(kind),
+                color = state.color,
+                showPicker = false,
+                onPickBrush = {},
+                onChange = { actions.updateBrush(kind, it) },
+            )
+        },
+    ) {
+        Icon(kind.icon, contentDescription = null, modifier = Modifier.size(Targets.toolIcon))
+    }
+}
+
+@Composable
+private fun EraserToolButton(state: CanvasUiState, actions: CanvasViewModel, panels: ExpandingPanelState, placement: PanelPlacement) {
+    ExpandingToolButton(
+        key = Tool.Eraser,
+        state = panels,
+        contentDescription = stringResource(R.string.tool_with_settings, stringResource(R.string.tool_eraser)),
+        placement = placement,
+        selected = state.tool == Tool.Eraser,
+        onSelect = { actions.selectTool(Tool.Eraser) },
+        indicatorKey = Tool.Eraser,
+        panelContent = { EraserPanel(state.toolSettings, onChange = actions::updateTools) },
+    ) {
+        Icon(PenselIcons.Eraser, contentDescription = null, modifier = Modifier.size(Targets.toolIcon))
+    }
+}
+
+@Composable
+private fun LassoToolButton(state: CanvasUiState, actions: CanvasViewModel, panels: ExpandingPanelState, placement: PanelPlacement) {
+    ExpandingToolButton(
+        key = Tool.Lasso,
+        state = panels,
+        contentDescription = stringResource(R.string.tool_with_settings, stringResource(R.string.tool_lasso)),
+        placement = placement,
+        selected = state.tool == Tool.Lasso,
+        onSelect = { actions.selectTool(Tool.Lasso) },
+        indicatorKey = Tool.Lasso,
+        panelContent = { LassoPanel(state.toolSettings, onChange = actions::updateTools) },
+    ) {
+        Icon(PenselIcons.Lasso, contentDescription = null, modifier = Modifier.size(Targets.toolIcon))
+    }
+}
 
 @Composable
 private fun BrushSettingsButton(

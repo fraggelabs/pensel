@@ -6,6 +6,7 @@ import androidx.ink.strokes.Stroke
 import app.pensel.core.model.ArtColor
 import app.pensel.core.model.BrushKind
 import app.pensel.core.model.BrushSettings
+import app.pensel.core.model.BrushSpec
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.sqrt
@@ -26,7 +27,8 @@ object SyntheticStrokes {
         repeat(count) {
             val kind = kinds[rnd.nextInt(kinds.size)]
             val settings = BrushSettings.defaultFor(kind).let { s -> s.copy(size = s.size * (0.6f + rnd.nextFloat())) }
-            val brush = BrushCatalog.brush(kind, settings, palette[rnd.nextInt(palette.size)], zoom = 1f, density = 2.5f)
+            val spec = BrushSpec.of(kind, settings, palette[rnd.nextInt(palette.size)], zoom = 1f)
+            val brush = BrushCatalog.brush(spec, zoom = 1f, density = 2.5f)
             batch.clear()
             var x = 0f; var y = 0f
             var heading = rnd.nextFloat() * 6.283f
@@ -39,7 +41,7 @@ object SyntheticStrokes {
             }
             val ox = (rnd.nextDouble() - 0.5) * extent
             val oy = (rnd.nextDouble() - 0.5) * extent
-            result += StrokeObject(idSource(), ox, oy, Stroke(brush, batch.toImmutable())).also { it.points } // warm the lasso cache off the main thread
+            result += StrokeObject(idSource(), ox, oy, Stroke(brush, batch.toImmutable()), spec).also { it.points } // warm the lasso cache off the main thread
         }
         return result to extent
     }

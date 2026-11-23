@@ -32,6 +32,9 @@ import app.pensel.core.model.fitting
 import app.pensel.core.model.interpolateCamera
 import app.pensel.core.model.CanvasBackground
 import app.pensel.core.model.Tool
+import app.pensel.core.model.BrushSpec
+import app.pensel.core.model.ToolSettings
+import android.view.KeyEvent
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -45,7 +48,11 @@ data class InkConfig(
     val settings: BrushSettings = BrushSettings.defaultFor(BrushKind.InkPen),
     val color: ArtColor = ArtColor(0xFF1F1B16.toInt()),
     val background: CanvasBackground = CanvasBackground.Dots,
+    val tools: ToolSettings = ToolSettings(),
 )
+
+/** Whether undo/redo can do anything right now (drives the buttons' enabled state). */
+data class HistoryState(val canUndo: Boolean = false, val canRedo: Boolean = false)
 
 data class SketchStats(
     val strokes: Int = 0,
@@ -75,6 +82,7 @@ class SketchView(context: Context, private val session: SketchSession) : FrameLa
     private val textures = PenselTextures()
     private val renderer = CanvasStrokeRenderer.create(textures)
     val document = session.document
+    private val history = session.history
     private val dry = DryInkView(context, document, renderer)
     private val wet = InProgressStrokesView(context).apply { textureBitmapStore = textures }
     private val predictor = MotionEventPredictor.newInstance(this)
@@ -89,6 +97,7 @@ class SketchView(context: Context, private val session: SketchSession) : FrameLa
     var onStats: (SketchStats) -> Unit = {}
     /** Zoom (percent) and rotation (degrees) for the UI's zoom indicator; called only when the rounded values change. */
     var onView: (ViewInfo) -> Unit = {}
+    var onHistory: (HistoryState) -> Unit = {}
     private var stats = SketchStats()
     private var lastViewInfo: ViewInfo? = null
 
@@ -113,7 +122,9 @@ class SketchView(context: Context, private val session: SketchSession) : FrameLa
     private var drawIsStylus = false
     private var drawStartTime = 0L
     private var strokeId: InProgressStrokeId? = null
-    private val strokeOrigins = HashMap<InProgressStrokeId, Pair<Double, Double>>()
+    /** World origin and brush of each wet stroke, needed when Ink hands it back as finished. */
+    private class PendingStroke(val originX: Double, val originY: Double, val spec: BrushSpec)
+    private val pending = HashMap<InProgressStrokeId, PendingStroke>()
 
     /** Once a stylus has been seen, fingers navigate instead of drawing (Concepts-style default). */
     private var fingerDraws: Boolean
@@ -130,12 +141,15 @@ class SketchView(context: Context, private val session: SketchSession) : FrameLa
     private val velocity = VelocitySampler()
     // Two-finger tap → undo.
     private var tapStart = 0L
+    /** Most fingers down at once during the gesture: two → undo, three → redo (if it was a quick tap). */
     private var tapMaxPointers = 0
     private var tapMoved = 0.0
     private var tapStartCx = 0.0; private var tapStartCy = 0.0
 
     // Eraser / lasso.
     private var lastEraseX = 0.0; private var lastEraseY = 0.0
+    /** Strokes removed so far by the current eraser gesture; recorded as one undo step when the pen lifts. */
+    private val erased = ArrayList<StrokeObject>()
     private var lassoXs = DoubleArray(256); private var lassoYs = DoubleArray(256); private var lassoN = 0
     private val lassoPath = Path()
 
@@ -152,6 +166,40 @@ class SketchView(context: Context, private val session: SketchSession) : FrameLa
         // Warm up native code and the front buffer before the first touch.
         wet.eagerInit()
         dry.camera = camera
+        // Hardware keyboards: undo/redo and view shortcuts.
+        isFocusable = true
+        isFocusableInTouchMode = true
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        history.onChange = historyListener
+        historyChanged()
+        metricsWindow = context.findActivity()?.window?.also {
+            it.addOnFrameMetricsAvailableListener(metricsListener, Handler(Looper.getMainLooper()))
+        }
+        requestFocus()
+        publish()
+    }
+
+    override fun onDetachedFromWindow() {
+        if (history.onChange === historyListener) history.onChange = {}
+        metricsWindow?.removeOnFrameMetricsAvailableListener(metricsListener)
+        metricsWindow = null
+        super.onDetachedFromWindow()
+    }
+
+    private val historyListener: () -> Unit = { historyChanged() }
+
+    /** Any undo, redo or new command: the selection may refer to strokes that are gone, and chunks are dirty. */
+    private fun historyChanged() {
+        if (dry.selection.isNotEmpty() && dry.selection.any { !document.contains(it) }) {
+            dry.selection = emptyList()
+            stats = stats.copy(selected = 0)
+        }
+        dry.invalidate()
+        onHistory(HistoryState(history.canUndo, history.canRedo))
+        publish()
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
@@ -166,10 +214,12 @@ class SketchView(context: Context, private val session: SketchSession) : FrameLa
 
     private fun commit(strokes: Map<InProgressStrokeId, Stroke>) {
         val t0 = SystemClock.elapsedRealtimeNanos()
+        val added = ArrayList<StrokeObject>(strokes.size)
         for ((id, stroke) in strokes) {
-            val (ox, oy) = strokeOrigins.remove(id) ?: continue
-            document.add(StrokeObject(document.newId(), ox, oy, stroke))
+            val p = pending.remove(id) ?: continue
+            added += StrokeObject(document.newId(), p.originX, p.originY, stroke, p.spec)
         }
+        if (added.isNotEmpty()) history.execute(AddStrokes(document, added))
         // Same frame: dry view draws the new strokes, wet view drops them → no flicker on hand-off.
         dry.invalidate()
         wet.removeFinishedStrokes(strokes.keys)
@@ -208,11 +258,15 @@ class SketchView(context: Context, private val session: SketchSession) : FrameLa
                     mode == Mode.Drawing || mode == Mode.Erasing || mode == Mode.Lasso -> {
                         // A second finger: a young finger stroke was really the start of a pinch.
                         if (!drawIsStylus) {
-                            if (now - drawStartTime < PinchGraceMs) cancelActiveStroke(ev) else finishActivePointer(ev)
+                            when (mode) {
+                                Mode.Erasing -> finishErase()
+                                Mode.Lasso -> cancelLasso()
+                                else -> if (now - drawStartTime < PinchGraceMs) cancelActiveStroke(ev) else finishActivePointer(ev)
+                            }
                             startNavigation(ev)
                         }
                     }
-                    mode == Mode.Navigating -> addNavPointer(ev, pointerId)
+                    mode == Mode.Navigating -> { addNavPointer(ev, pointerId); tapMaxPointers = maxOf(tapMaxPointers, ev.pointerCount) }
                     fingerDraws -> beginPointerAction(ev, index, stylus = false)
                     else -> startNavigation(ev)
                 }
@@ -231,14 +285,19 @@ class SketchView(context: Context, private val session: SketchSession) : FrameLa
                 when {
                     pointerId == drawPointer && mode == Mode.Drawing ->
                         if (canceled) cancelActiveStroke(ev) else finishActivePointer(ev)
-                    pointerId == drawPointer && mode == Mode.Erasing -> { mode = Mode.Idle; drawPointer = -1; dry.cursorX = Float.NaN; dry.invalidate() }
+                    pointerId == drawPointer && mode == Mode.Erasing -> finishErase()
                     pointerId == drawPointer && mode == Mode.Lasso -> finishLasso()
                     mode == Mode.Navigating -> removeNavPointer(ev, pointerId, lifted = action == MotionEvent.ACTION_UP)
                 }
-                if (action == MotionEvent.ACTION_UP && mode != Mode.Idle && mode != Mode.Navigating) mode = Mode.Idle
+                if (action == MotionEvent.ACTION_UP && mode != Mode.Idle && mode != Mode.Navigating) {
+                    if (mode == Mode.Erasing) finishErase() else if (mode == Mode.Lasso) cancelLasso()
+                    mode = Mode.Idle
+                }
             }
             MotionEvent.ACTION_CANCEL -> {
                 if (mode == Mode.Drawing) cancelActiveStroke(ev)
+                if (mode == Mode.Erasing) finishErase()
+                if (mode == Mode.Lasso) cancelLasso()
                 mode = Mode.Idle; navCount = 0; drawPointer = -1
             }
         }
@@ -276,9 +335,10 @@ class SketchView(context: Context, private val session: SketchSession) : FrameLa
         val ox = inv.mapX(sx, sy); val oy = inv.mapY(sx, sy)
         camera.localFromScreen(ox, oy).toMatrixValues(values)
         motionToLocal.setValues(values)
-        val brush = BrushCatalog.brush(config.brush, config.settings, config.color, zoom = camera.zoom.toFloat(), density = density.toFloat())
+        val spec = BrushSpec.of(config.brush, config.settings, config.color, zoom = camera.zoom.toFloat())
+        val brush = BrushCatalog.brush(spec, zoom = camera.zoom.toFloat(), density = density.toFloat())
         val id = wet.startStroke(ev, drawPointer, brush, motionToLocal, identity)
-        strokeOrigins[id] = ox to oy
+        pending[id] = PendingStroke(ox, oy, spec)
         strokeId = id
     }
 
@@ -290,7 +350,7 @@ class SketchView(context: Context, private val session: SketchSession) : FrameLa
     }
 
     private fun cancelActiveStroke(ev: MotionEvent) {
-        strokeId?.let { wet.cancelStroke(it, ev); strokeOrigins.remove(it) }
+        strokeId?.let { wet.cancelStroke(it, ev); pending.remove(it) }
         strokeId = null; drawPointer = -1; mode = Mode.Idle
     }
 
@@ -324,10 +384,14 @@ class SketchView(context: Context, private val session: SketchSession) : FrameLa
             navCount--
         }
         if (lifted || navCount == 0) {
-            // All fingers up: was it a quick two-finger tap?
+            // All fingers up: was it a quick two- or three-finger tap?
             val dt = SystemClock.uptimeMillis() - tapStart
-            if (tapMaxPointers == 2 && dt < TapMaxMs && tapMoved < TapSlopDp * density) undo()
-            else startFling(ev.eventTime)
+            val tap = dt < TapMaxMs && tapMoved < TapSlopDp * density
+            when {
+                tap && tapMaxPointers == 2 -> undo()
+                tap && tapMaxPointers >= 3 -> redo()
+                else -> startFling(ev.eventTime)
+            }
             endNavigation()
         } else rebase(ev, excluding = id)
     }
@@ -446,11 +510,11 @@ class SketchView(context: Context, private val session: SketchSession) : FrameLa
         val inv = camera.localFromScreen()
         val sx = ev.getX(i).toDouble(); val sy = ev.getY(i).toDouble()
         val x = inv.mapX(sx, sy); val y = inv.mapY(sx, sy)
-        val radiusPx = 10 * density
+        val radiusPx = eraserRadiusPx()
         val t0 = SystemClock.elapsedRealtimeNanos()
         val hits = document.hitTest(lastEraseX, lastEraseY, x, y, radiusPx / camera.scale)
         val ms = (SystemClock.elapsedRealtimeNanos() - t0) / 1e6
-        hits.forEach(document::remove)
+        if (hits.isNotEmpty()) { document.removeAll(hits); erased += hits }
         lastEraseX = x; lastEraseY = y
         dry.cursorX = sx.toFloat(); dry.cursorY = sy.toFloat(); dry.cursorRadius = radiusPx.toFloat()
         dry.invalidate()
@@ -474,7 +538,7 @@ class SketchView(context: Context, private val session: SketchSession) : FrameLa
 
     private fun finishLasso() {
         val t0 = SystemClock.elapsedRealtimeNanos()
-        val selected = document.lasso(lassoXs, lassoYs, lassoN)
+        val selected = document.lasso(lassoXs, lassoYs, lassoN, threshold = config.tools.lassoMode.coverage)
         val ms = (SystemClock.elapsedRealtimeNanos() - t0) / 1e6
         Log.i(Tag, "lasso: ${selected.size} of ${document.strokeCount} strokes in %.2f ms (polygon $lassoN points)".format(ms))
         dry.selection = selected
@@ -493,7 +557,7 @@ class SketchView(context: Context, private val session: SketchSession) : FrameLa
             MotionEvent.ACTION_HOVER_ENTER, MotionEvent.ACTION_HOVER_MOVE -> if (tool == MotionEvent.TOOL_TYPE_STYLUS || tool == MotionEvent.TOOL_TYPE_ERASER) {
                 lastStylusTime = SystemClock.uptimeMillis()
                 dry.cursorX = ev.x; dry.cursorY = ev.y
-                dry.cursorRadius = if (config.tool is Tool.Eraser || ev.isButtonPressed(MotionEvent.BUTTON_STYLUS_PRIMARY)) (10 * density).toFloat()
+                dry.cursorRadius = if (config.tool is Tool.Eraser || ev.isButtonPressed(MotionEvent.BUTTON_STYLUS_PRIMARY)) eraserRadiusPx().toFloat()
                 else (config.settings.size * density / 2).toFloat()
                 dry.invalidate()
                 return true
@@ -514,26 +578,65 @@ class SketchView(context: Context, private val session: SketchSession) : FrameLa
 
     // -------------------------------------------------------------------------------------------- actions
 
-    fun undo() {
-        if (document.removeLast() != null) { dry.selection = emptyList(); dry.invalidate(); publish() }
-    }
+    // All document changes go through the history; historyChanged() refreshes view, selection and buttons.
 
+    fun undo() { if (mode == Mode.Idle || mode == Mode.Navigating) history.undo() }
+
+    fun redo() { if (mode == Mode.Idle || mode == Mode.Navigating) history.redo() }
+
+    /** Removes everything as one undoable step. */
     fun clear() {
-        document.clear(); dry.selection = emptyList(); dry.invalidate()
-        stats = stats.copy(selected = 0); publish()
+        if (document.strokeCount > 0) history.execute(RemoveStrokes(document, document.strokes.toList()))
     }
 
     fun deleteSelection() {
-        dry.selection.forEach(document::remove); dry.selection = emptyList(); dry.invalidate()
-        stats = stats.copy(selected = 0); publish()
+        val selected = dry.selection
+        if (selected.isEmpty()) return
+        dry.selection = emptyList()
+        stats = stats.copy(selected = 0)
+        history.execute(RemoveStrokes(document, selected))
     }
 
+    /** Records the strokes the eraser removed during this gesture as one undo step. */
+    private fun finishErase() {
+        if (erased.isNotEmpty()) {
+            history.record(RemoveStrokes(document, erased.toList()))
+            erased.clear()
+        }
+        mode = Mode.Idle; drawPointer = -1
+        dry.cursorX = Float.NaN
+        dry.invalidate()
+    }
+
+    private fun cancelLasso() {
+        dry.lassoPath = null; lassoN = 0
+        mode = Mode.Idle; drawPointer = -1
+        dry.invalidate()
+    }
+
+    private fun eraserRadiusPx(): Double = config.tools.eraserSize * density / 2
+
+    // ------------------------------------------------------------------------------------------- keyboard
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        val ctrl = event.isCtrlPressed
+        when {
+            ctrl && keyCode == KeyEvent.KEYCODE_Z && event.isShiftPressed -> redo()
+            ctrl && keyCode == KeyEvent.KEYCODE_Z -> undo()
+            ctrl && keyCode == KeyEvent.KEYCODE_Y -> redo()
+            ctrl && keyCode == KeyEvent.KEYCODE_0 -> fitToContent()
+            ctrl && keyCode == KeyEvent.KEYCODE_1 -> resetView()
+            (keyCode == KeyEvent.KEYCODE_DEL || keyCode == KeyEvent.KEYCODE_FORWARD_DEL) && dry.selection.isNotEmpty() -> deleteSelection()
+            else -> return super.onKeyDown(keyCode, event)
+        }
+        return true
+    }
 
     /** Adds synthetic content (built off the main thread) and frames it. */
     fun addSynthetic(objs: List<StrokeObject>, extent: Double, genMs: Double) {
         cancelAnimation()
         val t0 = SystemClock.elapsedRealtimeNanos()
-        document.addAll(objs)
+        history.execute(AddStrokes(document, objs))
         val addMs = (SystemClock.elapsedRealtimeNanos() - t0) / 1e6
         // Show the whole generated area.
         val fit = minOf(camera.viewportWidth, camera.viewportHeight) / (extent * density)
@@ -601,20 +704,6 @@ class SketchView(context: Context, private val session: SketchSession) : FrameLa
         // 120 Hz budget.
         val jank = sorted.count { it > 8.34 } * 100.0 / sorted.size
         return Summary(sorted.size, p(0.5), p(0.95), p(0.99), jank)
-    }
-
-    override fun onAttachedToWindow() {
-        super.onAttachedToWindow()
-        metricsWindow = context.findActivity()?.window?.also {
-            it.addOnFrameMetricsAvailableListener(metricsListener, Handler(Looper.getMainLooper()))
-        }
-        publish()
-    }
-
-    override fun onDetachedFromWindow() {
-        metricsWindow?.removeOnFrameMetricsAvailableListener(metricsListener)
-        metricsWindow = null
-        super.onDetachedFromWindow()
     }
 
     private var publishPending = false

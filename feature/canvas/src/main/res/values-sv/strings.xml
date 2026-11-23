@@ -20,6 +20,11 @@
 
     <string name="tool_eraser">Suddgummi</string>
     <string name="tool_lasso">Markera</string>
+    <string name="tool_with_settings">%s. Tryck igen eller håll in för inställningar</string>
+    <string name="eraser_hint">Håll in S Pen-knappen för att sudda med vilket verktyg som helst.</string>
+    <string name="lasso_mode">Markera streck som är</string>
+    <string name="lasso_partly">Mest innanför</string>
+    <string name="lasso_fully">Helt innanför</string>
 
     <string name="color_title">Färg</string>
     <string name="color_button">Färg %s</string>

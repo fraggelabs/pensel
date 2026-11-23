@@ -23,10 +23,13 @@ class SketchController(val session: SketchSession) {
         internal set
     var viewInfo by mutableStateOf(ViewInfo())
         internal set
+    var history by mutableStateOf(HistoryState(session.history.canUndo, session.history.canRedo))
+        internal set
     var busy by mutableStateOf(false)
         private set
 
     fun undo() = view?.undo()
+    fun redo() = view?.redo()
     fun clear() = view?.clear()
     fun deleteSelection() = view?.deleteSelection()
     fun resetView() = view?.resetView()
@@ -59,6 +62,7 @@ fun SketchSurface(controller: SketchController, config: InkConfig, modifier: Mod
             SketchView(context, controller.session).also { view ->
                 view.onStats = { controller.stats = it }
                 view.onView = { controller.viewInfo = it }
+                view.onHistory = { controller.history = it }
                 controller.view = view
             }
         },

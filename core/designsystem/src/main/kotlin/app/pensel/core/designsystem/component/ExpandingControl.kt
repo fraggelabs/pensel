@@ -12,6 +12,8 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
@@ -237,6 +239,10 @@ private fun PanelLayout(anchor: Rect, placement: PanelPlacement, maxWidth: Dp, c
 /**
  * A toolbar button that owns an expanding panel. While the panel is open the button's surface *becomes* the
  * panel; its slot in the toolbar keeps its size so nothing around it shifts.
+ *
+ * With [onSelect] it behaves as a tool: the first tap selects the tool (and does not open anything), a tap on the
+ * already selected tool opens its settings, and a long press selects and opens at once. [indicatorKey] lets a
+ * surrounding [ToolIndicatorHost] slide its selection indicator to this button.
  */
 @Composable
 fun ExpandingToolButton(
@@ -246,6 +252,8 @@ fun ExpandingToolButton(
     placement: PanelPlacement,
     modifier: Modifier = Modifier,
     selected: Boolean = false,
+    onSelect: (() -> Unit)? = null,
+    indicatorKey: Any? = null,
     panelMaxWidth: Dp = 360.dp,
     panelContent: @Composable () -> Unit,
     icon: @Composable () -> Unit,
@@ -262,11 +270,12 @@ fun ExpandingToolButton(
     val showOwnSelection = selected && !isInsideToolIndicatorHost
     Box(
         modifier
+            .then(if (indicatorKey != null) Modifier.toolIndicatorTarget(indicatorKey) else Modifier)
             .size(Targets.tool)
             .onGloballyPositioned { anchor = it.boundsInRoot() }
             .semantics {
                 this.contentDescription = contentDescription
-                role = Role.Button
+                role = if (onSelect != null) Role.RadioButton else Role.Button
                 this.selected = selected
                 stateDescription = if (open) "expanded" else "collapsed"
             },
@@ -278,13 +287,9 @@ fun ExpandingToolButton(
         val shape = RoundedCornerShape(Radii.m)
         AnimatedVisibility(visible = !open, enter = fadeIn(fade), exit = fadeOut(fade)) {
             Surface(
-                onClick = {
-                    haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
-                    state.toggle(key)
-                },
                 shape = shape,
-                color = if (showOwnSelection) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
-                contentColor = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                color = if (showOwnSelection) MaterialTheme.colorScheme.primary else Color.Transparent,
+                contentColor = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = with(host.sharedScope) {
                     Modifier
                         .size(Targets.tool)
@@ -293,6 +298,21 @@ fun ExpandingToolButton(
                             animatedVisibilityScope = this@AnimatedVisibility,
                             boundsTransform = boundsTransform,
                             clipInOverlayDuringTransition = OverlayClip(shape),
+                        )
+                        .clip(shape)
+                        .combinedClickable(
+                            role = if (onSelect != null) Role.RadioButton else Role.Button,
+                            onLongClick = if (onSelect == null) null else {
+                                {
+                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    if (!selected) onSelect()
+                                    state.open(key)
+                                }
+                            },
+                            onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                                if (onSelect != null && !selected) onSelect() else state.toggle(key)
+                            },
                         )
                 },
             ) {
