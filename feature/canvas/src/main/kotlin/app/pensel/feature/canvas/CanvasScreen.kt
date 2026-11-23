@@ -115,7 +115,7 @@ private fun CanvasScreen(state: CanvasUiState, actions: CanvasViewModel, onBack:
         SketchSurface(sketch, inkConfig, Modifier.fillMaxSize().semantics { contentDescription = summary })
         if (LocalInspectionMode.current.not() && LocalCanvasDevTools.current) {
             Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(Spacing.chromeInset)) {
-                SpikeHud(sketch, Modifier.align(Alignment.TopCenter).padding(top = 64.dp))
+                SpikeHud(sketch, Modifier.align(Alignment.TopCenter).padding(top = 80.dp))
             }
         }
         // Eyedropper waiting for a tap: say so, and offer a way out.
@@ -184,8 +184,8 @@ private fun LargeChrome(state: CanvasUiState, actions: CanvasViewModel, panels: 
 
         FloatingChrome(Modifier.align(Alignment.TopEnd)) {
             // The open panel's button borrows the selection indicator; its corners follow this bar's round ends.
-            ToolIndicatorHost(selectedKey = panels.openKey, modifier = Modifier.padding(horizontal = Spacing.xs), outerCorner = Radii.xxl - Spacing.xs) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            ToolIndicatorHost(selectedKey = panels.openKey, modifier = Modifier.padding(Spacing.s)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
                 UndoRedo(sketch)
                 LayersButton(state, actions, panels, PanelPlacement.Below)
                 MoreButton(state, actions, panels, PanelPlacement.Below)
@@ -221,8 +221,9 @@ private fun LargeChrome(state: CanvasUiState, actions: CanvasViewModel, panels: 
 @Composable
 private fun TitleIsland(name: String, onBack: () -> Unit, modifier: Modifier = Modifier) {
     FloatingChrome(modifier) {
-        Row(Modifier.padding(start = Spacing.xs, end = Spacing.l), verticalAlignment = Alignment.CenterVertically) {
-            ChromeIconButton(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.canvas_back), onClick = onBack)
+        // Same inner padding as the tool palette and the menu bar, so the top row lines up at one height.
+        Row(Modifier.padding(start = Spacing.s, top = Spacing.s, bottom = Spacing.s, end = Spacing.l), verticalAlignment = Alignment.CenterVertically) {
+            ChromeIconButton(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.canvas_back), onClick = onBack, size = Targets.tool)
             Text(
                 name,
                 style = MaterialTheme.typography.titleSmall,
@@ -237,8 +238,8 @@ private fun TitleIsland(name: String, onBack: () -> Unit, modifier: Modifier = M
 @Composable
 private fun UndoRedo(sketch: SketchController) {
     val history = sketch.history
-    ChromeIconButton(Icons.AutoMirrored.Rounded.Undo, stringResource(R.string.canvas_undo), onClick = { sketch.undo() }, enabled = history.canUndo)
-    ChromeIconButton(Icons.AutoMirrored.Rounded.Redo, stringResource(R.string.canvas_redo), onClick = { sketch.redo() }, enabled = history.canRedo)
+    ChromeIconButton(Icons.AutoMirrored.Rounded.Undo, stringResource(R.string.canvas_undo), onClick = { sketch.undo() }, enabled = history.canUndo, size = Targets.tool)
+    ChromeIconButton(Icons.AutoMirrored.Rounded.Redo, stringResource(R.string.canvas_redo), onClick = { sketch.redo() }, enabled = history.canRedo, size = Targets.tool)
 }
 
 // ------------------------------------------------------------------------------------------------ phone
@@ -258,8 +259,8 @@ private fun CompactChrome(state: CanvasUiState, actions: CanvasViewModel, panels
         }
         FloatingChrome(Modifier.align(Alignment.TopEnd)) {
             // The open panel's button borrows the selection indicator; its corners follow this bar's round ends.
-            ToolIndicatorHost(selectedKey = panels.openKey, modifier = Modifier.padding(horizontal = Spacing.xs), outerCorner = Radii.xxl - Spacing.xs) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            ToolIndicatorHost(selectedKey = panels.openKey, modifier = Modifier.padding(Spacing.s)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
                 UndoRedo(sketch)
                 MoreButton(state, actions, panels, PanelPlacement.Below)
             }

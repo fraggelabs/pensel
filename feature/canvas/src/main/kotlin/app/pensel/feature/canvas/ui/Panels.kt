@@ -62,6 +62,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import app.pensel.core.designsystem.component.ToolToggle
 import app.pensel.core.designsystem.component.SelectionColors
+import app.pensel.core.designsystem.component.ChoiceGroup
 import app.pensel.core.designsystem.theme.Radii
 import app.pensel.core.designsystem.theme.Spacing
 import app.pensel.core.model.ArtColor
@@ -205,32 +206,20 @@ internal fun LassoPanel(settings: ToolSettings, onChange: ((ToolSettings) -> Too
         PanelTitle(stringResource(R.string.tool_lasso))
         SectionLabel(stringResource(R.string.lasso_mode))
         Spacer(Modifier.height(Spacing.s))
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            val options = LassoMode.entries
-            options.forEachIndexed { i, option ->
-                SegmentedButton(
-                    selected = option == settings.lassoMode,
-                    onClick = { onChange { it.copy(lassoMode = option) } },
-                    shape = SegmentedButtonDefaults.itemShape(i, options.size),
-                    colors = selectionSegmentColors(),
-                    label = { Text(stringResource(if (option == LassoMode.Partly) R.string.lasso_partly else R.string.lasso_fully), maxLines = 1) },
-                )
-            }
-        }
+        ChoiceGroup(
+            options = LassoMode.entries,
+            selected = settings.lassoMode,
+            onSelect = { option -> onChange { it.copy(lassoMode = option) } },
+            label = { option -> stringResource(if (option == LassoMode.Partly) R.string.lasso_partly else R.string.lasso_fully) },
+        )
         SectionLabel(stringResource(R.string.selection_shape))
         Spacer(Modifier.height(Spacing.s))
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            val options = SelectionShape.entries
-            options.forEachIndexed { i, option ->
-                SegmentedButton(
-                    selected = option == settings.selectionShape,
-                    onClick = { onChange { it.copy(selectionShape = option) } },
-                    shape = SegmentedButtonDefaults.itemShape(i, options.size),
-                    colors = selectionSegmentColors(),
-                    label = { Text(stringResource(if (option == SelectionShape.Freehand) R.string.selection_freehand else R.string.selection_rectangle), maxLines = 1) },
-                )
-            }
-        }
+        ChoiceGroup(
+            options = SelectionShape.entries,
+            selected = settings.selectionShape,
+            onSelect = { option -> onChange { it.copy(selectionShape = option) } },
+            label = { option -> stringResource(if (option == SelectionShape.Freehand) R.string.selection_freehand else R.string.selection_rectangle) },
+        )
         Text(
             stringResource(R.string.selection_hint),
             style = MaterialTheme.typography.bodySmall,
@@ -482,18 +471,12 @@ internal fun MorePanel(
         // Pen and fingers: general input settings live here, tool settings on the tools themselves.
         SectionLabel(stringResource(R.string.more_pen_button))
         Spacer(Modifier.height(Spacing.s))
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            val options = SideButtonAction.entries
-            options.forEachIndexed { i, option ->
-                SegmentedButton(
-                    selected = option == sideButton,
-                    onClick = { onSideButton(option) },
-                    shape = SegmentedButtonDefaults.itemShape(i, options.size),
-                    colors = selectionSegmentColors(),
-                    label = { Text(option.label(), maxLines = 1) },
-                )
-            }
-        }
+        ChoiceGroup(
+            options = SideButtonAction.entries,
+            selected = sideButton,
+            onSelect = onSideButton,
+            label = { option -> option.label() },
+        )
         Row(Modifier.fillMaxWidth().padding(top = Spacing.s), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(stringResource(R.string.more_finger_draws), style = MaterialTheme.typography.bodyLarge)
@@ -504,32 +487,20 @@ internal fun MorePanel(
         HorizontalDivider(Modifier.padding(vertical = Spacing.m))
         SectionLabel(stringResource(R.string.more_background))
         Spacer(Modifier.height(Spacing.s))
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            val options = CanvasBackground.entries
-            options.forEachIndexed { i, option ->
-                SegmentedButton(
-                    selected = option == background,
-                    onClick = { onBackground(option) },
-                    shape = SegmentedButtonDefaults.itemShape(i, options.size),
-                    colors = selectionSegmentColors(),
-                    label = { Text(option.label(), maxLines = 1) },
-                )
-            }
-        }
+        ChoiceGroup(
+            options = CanvasBackground.entries,
+            selected = background,
+            onSelect = onBackground,
+            label = { option -> option.label() },
+        )
         SectionLabel(stringResource(R.string.more_handedness))
         Spacer(Modifier.height(Spacing.s))
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            val options = Handedness.entries
-            options.forEachIndexed { i, option ->
-                SegmentedButton(
-                    selected = option == handedness,
-                    onClick = { onHandedness(option) },
-                    shape = SegmentedButtonDefaults.itemShape(i, options.size),
-                    colors = selectionSegmentColors(),
-                    label = { Text(stringResource(if (option == Handedness.Right) R.string.more_right_handed else R.string.more_left_handed)) },
-                )
-            }
-        }
+        ChoiceGroup(
+            options = Handedness.entries,
+            selected = handedness,
+            onSelect = onHandedness,
+            label = { option -> stringResource(if (option == Handedness.Right) R.string.more_right_handed else R.string.more_left_handed) },
+        )
         HorizontalDivider(Modifier.padding(vertical = Spacing.m))
         MenuRow(Icons.Rounded.VisibilityOff, stringResource(R.string.more_hide_ui), onHideChrome)
     }
@@ -571,12 +542,4 @@ private fun SideButtonAction.label(): String = stringResource(
         SideButtonAction.Eyedropper -> R.string.pen_button_eyedropper
         SideButtonAction.Off -> R.string.pen_button_off
     },
-)
-
-/** Segmented choices use the app's one selection colour. */
-@Composable
-private fun selectionSegmentColors() = SegmentedButtonDefaults.colors(
-    activeContainerColor = SelectionColors.container,
-    activeContentColor = SelectionColors.content,
-    activeBorderColor = SelectionColors.container,
 )
