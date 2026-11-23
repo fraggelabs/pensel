@@ -15,8 +15,10 @@ import kotlin.math.sin
  * Rotation for one two-finger gesture, with a dead zone and right-angle detents.
  *
  * - Rotation does not start until the fingers have turned more than [startThreshold], so an ordinary pinch never
- *   tilts the page. Once started, the threshold is subtracted so the page does not jump.
- * - Near a multiple of [snapStep] (0°, 90°, …) the page sticks within ±[detent].
+ *   tilts the page. The offset is fixed when rotation starts, so from then on the page follows the fingers
+ *   continuously in both directions – also back through the starting angle.
+ * - Near a multiple of [snapStep] (0°, 90°, …) the page sticks within ±[detent]. Outside the detent the page catches
+ *   up gradually instead of jumping, so the mapping from finger angle to page angle has no steps anywhere.
  */
 class RotationGesture(
     private val startRotation: Double,
@@ -25,21 +27,29 @@ class RotationGesture(
     private val snapStep: Double = PI / 2,
 ) {
     private var accumulated = 0.0
+    private var offset = 0.0
     var rotating = false
         private set
 
     /** Adds the fingers' rotation since the last event and returns the page rotation the camera should have. */
     fun update(fingerDelta: Double): Double {
         accumulated += fingerDelta
-        if (!rotating && abs(accumulated) > startThreshold) rotating = true
+        if (!rotating && abs(accumulated) > startThreshold) {
+            rotating = true
+            offset = sign(accumulated) * startThreshold
+        }
         if (!rotating) return startRotation
-        val effective = accumulated - sign(accumulated) * startThreshold
-        return snap(startRotation + effective)
+        return snap(startRotation + accumulated - offset)
     }
 
     private fun snap(angle: Double): Double {
         val nearest = round(angle / snapStep) * snapStep
-        return Camera.normalizeAngle(if (abs(angle - nearest) <= detent) nearest else angle)
+        val d = angle - nearest
+        if (abs(d) <= detent) return Camera.normalizeAngle(nearest)
+        // Stretch the free range so it reaches the half-way point continuously from the detent's edge.
+        val half = snapStep / 2
+        val stretched = (abs(d) - detent) * half / (half - detent)
+        return Camera.normalizeAngle(nearest + sign(d) * stretched)
     }
 }
 

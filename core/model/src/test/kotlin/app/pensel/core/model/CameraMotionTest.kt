@@ -5,6 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.PI
+import kotlin.math.abs
 
 class CameraMotionTest {
     private val deg = PI / 180
@@ -32,9 +33,34 @@ class CameraMotionTest {
         val g = RotationGesture(startRotation = 0.0)
         // 10° dead zone + 85° = 85° → within 6° of 90°.
         assertEquals(PI / 2, g.update(95 * deg), 1e-9)
-        // 10° + 70° = 70° → free.
+        // 10° + 45° = 45° → exactly half-way, unaffected by the detents.
         val g2 = RotationGesture(startRotation = 0.0)
-        assertEquals(70 * deg, g2.update(80 * deg), 1e-9)
+        assertEquals(45 * deg, g2.update(55 * deg), 1e-9)
+    }
+
+    @Test
+    fun rotationIsContinuousBackThroughTheStart() {
+        val g = RotationGesture(startRotation = 0.0, detent = 0.0)
+        g.update(15 * deg) // rotating, page at 5°
+        var prev = 5 * deg
+        // Turn the fingers back to −30°: the page must follow in small steps, never jump.
+        repeat(45) {
+            val r = g.update(-1 * deg)
+            assertTrue("jump at step $it: ${Math.toDegrees(prev)}° → ${Math.toDegrees(r)}°", abs(r - prev) < 1.5 * deg)
+            prev = r
+        }
+        assertEquals(-40 * deg, prev, 1e-9)
+    }
+
+    @Test
+    fun leavingADetentDoesNotJump() {
+        val g = RotationGesture(startRotation = 0.0, startThreshold = 0.0)
+        var prev = g.update(0.0)
+        repeat(900) {
+            val r = g.update(0.1 * deg)
+            assertTrue("jump at ${it * 0.1}°", abs(r - prev) < 0.2 * deg)
+            prev = r
+        }
     }
 
     @Test
