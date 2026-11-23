@@ -30,11 +30,39 @@ import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.unit.Dp
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.platform.LocalDensity
 
 @Stable
 internal class ToolIndicatorState {
     val targets = mutableStateMapOf<Any, LayoutCoordinates>()
     var host: LayoutCoordinates? by mutableStateOf(null)
+    /** Corner radius where an item meets the group's edge (see [groupCorners]). */
+    var outerCorner: Dp = Radii.xxl - Spacing.s
+    /** Items whose shape depends on their place in the group; re-run when the group or the item moves. */
+    val shapeListeners = HashMap<Any, () -> Unit>()
+}
+
+/**
+ * Corner radii (top-left, top-right, bottom-right, bottom-left, in px) for an item at [r] inside a group of
+ * [width] × [height]. Inside the group corners are [inner]; where the item meets the group's edge they become
+ * [outer], so the item's shape is concentric with the toolbar around it. Between the two the radius blends with the
+ * distance to the edge, which keeps a sliding indicator smooth.
+ */
+internal fun groupCorners(r: Rect, width: Float, height: Float, inner: Float, outer: Float): FloatArray {
+    val half = minOf(r.width, r.height) / 2
+    fun corner(dx: Float, dy: Float): Float {
+        val d = maxOf(dx, dy).coerceAtLeast(0f)
+        val w = (1f - d / inner).coerceIn(0f, 1f)
+        return (inner + (outer - inner) * w).coerceIn(0f, half)
+    }
+    return floatArrayOf(
+        corner(r.left, r.top),
+        corner(width - r.right, r.top),
+        corner(width - r.right, height - r.bottom),
+        corner(r.left, height - r.bottom),
+    )
 }
 
 private val LocalToolIndicator = staticCompositionLocalOf<ToolIndicatorState?> { null }
@@ -86,32 +114,27 @@ fun ToolIndicatorHost(
         animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
         label = "indicatorAlpha",
     )
+    state.outerCorner = outerCorner
     val color = SelectionColors.container
     val path = remember { Path() }
     Box(
         modifier
-            .onGloballyPositioned { state.host = it }
+            .onGloballyPositioned {
+                state.host = it
+                state.shapeListeners.values.forEach { update -> update() }
+            }
             .drawBehind {
                 val r = rect.value
                 if (alpha > 0f && r.width > 0f) {
-                    val inner = Radii.m.toPx()
-                    val outer = outerCorner.toPx()
-                    val half = minOf(r.width, r.height) / 2
-                    // How far each corner is from the matching corner of the group; 0 = right in it.
-                    fun corner(dx: Float, dy: Float): CornerRadius {
-                        val d = maxOf(dx, dy).coerceAtLeast(0f)
-                        val w = (1f - d / inner).coerceIn(0f, 1f)
-                        val radius = (inner + (outer - inner) * w).coerceAtMost(half)
-                        return CornerRadius(radius)
-                    }
+                    val c = groupCorners(r, size.width, size.height, Radii.m.toPx(), outerCorner.toPx())
                     path.reset()
                     path.addRoundRect(
                         RoundRect(
                             rect = r,
-                            topLeft = corner(r.left, r.top),
-                            topRight = corner(size.width - r.right, r.top),
-                            bottomRight = corner(size.width - r.right, size.height - r.bottom),
-                            bottomLeft = corner(r.left, size.height - r.bottom),
+                            topLeft = CornerRadius(c[0]),
+                            topRight = CornerRadius(c[1]),
+                            bottomRight = CornerRadius(c[2]),
+                            bottomLeft = CornerRadius(c[3]),
                         ),
                     )
                     drawPath(path, color = color, alpha = alpha)
@@ -133,5 +156,40 @@ object SelectionColors {
 fun Modifier.toolIndicatorTarget(key: Any): Modifier {
     val state = LocalToolIndicator.current ?: return this
     DisposableEffect(state, key) { onDispose { state.targets.remove(key) } }
-    return this.onGloballyPositioned { state.targets[key] = it }
+    return this.onGloballyPositioned {
+        state.targets[key] = it
+        state.shapeListeners[key]?.invoke()
+    }
+}
+
+/**
+ * The shape of the item registered under [key] (with [toolIndicatorTarget]) in the surrounding tool group: the
+ * normal rounded square inside the group, the group's own rounding where it meets the ends. Use it for everything
+ * that outlines the item – hover, press ripple, clip and the panel morph – so they all match the indicator.
+ * Outside a group this is [fallback].
+ */
+@Composable
+fun groupItemShape(key: Any, fallback: Shape = RoundedCornerShape(Radii.m)): Shape {
+    val state = LocalToolIndicator.current ?: return fallback
+    val density = LocalDensity.current
+    var radii by remember(state, key) { mutableStateOf<List<Float>?>(null) }
+    DisposableEffect(state, key, density) {
+        state.shapeListeners[key] = {
+            val host = state.host
+            val item = state.targets[key]
+            if (host != null && item != null && host.isAttached && item.isAttached) {
+                val r = host.localBoundingBoxOf(item)
+                val inner = with(density) { Radii.m.toPx() }
+                val outer = with(density) { state.outerCorner.toPx() }
+                val new = groupCorners(r, host.size.width.toFloat(), host.size.height.toFloat(), inner, outer).toList()
+                if (new != radii) radii = new
+            }
+        }
+        state.shapeListeners[key]?.invoke()
+        onDispose { state.shapeListeners.remove(key) }
+    }
+    val r = radii ?: return RoundedCornerShape(Radii.m)
+    return remember(r, density) {
+        with(density) { RoundedCornerShape(r[0].toDp(), r[1].toDp(), r[2].toDp(), r[3].toDp()) }
+    }
 }

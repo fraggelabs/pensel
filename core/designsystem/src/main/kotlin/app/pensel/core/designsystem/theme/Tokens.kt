@@ -34,6 +34,17 @@ object Radii {
     val xxl: Dp = 36.dp
 }
 
+/**
+ * Floating toolbars: corner radius, the padding between the bar and its buttons, and the gap between buttons.
+ * Every bar uses these (through ToolGroup), so the selection indicator and button shapes line up everywhere.
+ */
+@Immutable
+object ChromeMetrics {
+    val corner: Dp = Radii.xxl
+    val inset: Dp = Spacing.s
+    val gap: Dp = Spacing.xxs
+}
+
 /** Tonal elevation (surface tint) and shadow elevation for floating chrome. Keep shadows subtle. */
 @Immutable
 object Elevation {

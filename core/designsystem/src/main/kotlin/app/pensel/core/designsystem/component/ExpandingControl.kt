@@ -285,7 +285,8 @@ fun ExpandingToolButton(
         val boundsSpec = MaterialTheme.motionScheme.fastSpatialSpec<Rect>()
         val boundsTransform = remember(boundsSpec) { BoundsTransform { _, _ -> boundsSpec } }
         val fade = if (reducedMotion) spring<Float>(stiffness = Spring.StiffnessHigh) else MaterialTheme.motionScheme.fastEffectsSpec()
-        val shape = RoundedCornerShape(Radii.m)
+        // Placeholder, button, clip and panel morph share one shape, which follows the button's place in its group.
+        val shape = groupItemShape(indicatorKey ?: key)
         // While the panel is out, the button's own surface *is* the panel. Keep the icon in its slot, highlighted, so
         // the toolbar does not show a hole and it stays clear which button the panel belongs to.
         AnimatedVisibility(visible = open, enter = fadeIn(fade), exit = fadeOut(fade)) {

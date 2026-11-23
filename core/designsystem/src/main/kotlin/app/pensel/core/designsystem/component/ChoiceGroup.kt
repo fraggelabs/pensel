@@ -63,7 +63,7 @@ fun <T : Any> ChoiceGroup(
                             .weight(1f)
                             .height(OptionHeight)
                             .toolIndicatorTarget(option)
-                            .clip(RoundedCornerShape(Radii.m))
+                            .clip(groupItemShape(option))
                             .clickable(role = Role.RadioButton) { onSelect(option) }
                             .semantics { this.selected = isSelected },
                     ) {

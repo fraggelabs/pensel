@@ -57,6 +57,7 @@ import app.pensel.core.designsystem.component.FloatingChrome
 import app.pensel.core.designsystem.component.LayoutClass
 import app.pensel.core.designsystem.component.PanelPlacement
 import app.pensel.core.designsystem.component.ToolIndicatorHost
+import app.pensel.core.designsystem.component.ToolGroup
 import app.pensel.core.designsystem.component.toolIndicatorTarget
 import app.pensel.core.designsystem.icon.PenselIcons
 import app.pensel.core.designsystem.theme.Spacing
@@ -182,15 +183,11 @@ private fun LargeChrome(state: CanvasUiState, actions: CanvasViewModel, panels: 
     Box(Modifier.fillMaxSize()) {
         TitleIsland(state.projectName, onBack, Modifier.align(Alignment.TopStart))
 
-        FloatingChrome(Modifier.align(Alignment.TopEnd)) {
-            // The open panel's button borrows the selection indicator; its corners follow this bar's round ends.
-            ToolIndicatorHost(selectedKey = panels.openKey, modifier = Modifier.padding(Spacing.s)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
-                UndoRedo(sketch)
-                LayersButton(state, actions, panels, PanelPlacement.Below)
-                MoreButton(state, actions, panels, PanelPlacement.Below)
-            }
-            }
+        // The open panel's button borrows the selection indicator.
+        ToolGroup(Modifier.align(Alignment.TopEnd), selectedKey = panels.openKey) {
+            UndoRedo(sketch)
+            LayersButton(state, actions, panels, PanelPlacement.Below)
+            MoreButton(state, actions, panels, PanelPlacement.Below)
         }
 
         ZoomChip(
@@ -200,38 +197,29 @@ private fun LargeChrome(state: CanvasUiState, actions: CanvasViewModel, panels: 
             Modifier.align(if (state.handedness == Handedness.Right) Alignment.BottomEnd else Alignment.BottomStart),
         )
 
-        FloatingChrome(Modifier.align(railAlignment)) {
-            ToolIndicatorHost(selectedKey = panels.openKey, fallbackKey = state.tool, modifier = Modifier.padding(Spacing.s)) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(Spacing.xxs),
-            ) {
-                // Tap a tool to pick it; tap the picked tool again (or long-press any tool) for its settings.
-                BrushKind.entries.forEach { kind -> BrushToolButton(kind, state, actions, panels, panelSide) }
-                EraserToolButton(state, actions, panels, panelSide)
-                LassoToolButton(state, actions, panels, panelSide)
-                HorizontalDivider(Modifier.padding(vertical = Spacing.xs).size(width = 28.dp, height = 1.dp))
-                ColorButton(state, actions, panels, panelSide)
-            }
-            }
+        ToolGroup(Modifier.align(railAlignment), selectedKey = panels.openKey, fallbackKey = state.tool, vertical = true) {
+            // Tap a tool to pick it; tap the picked tool again (or long-press any tool) for its settings.
+            BrushKind.entries.forEach { kind -> BrushToolButton(kind, state, actions, panels, panelSide) }
+            EraserToolButton(state, actions, panels, panelSide)
+            LassoToolButton(state, actions, panels, panelSide)
+            HorizontalDivider(Modifier.padding(vertical = Spacing.xs).size(width = 28.dp, height = 1.dp))
+            ColorButton(state, actions, panels, panelSide)
         }
     }
 }
 
 @Composable
 private fun TitleIsland(name: String, onBack: () -> Unit, modifier: Modifier = Modifier) {
-    FloatingChrome(modifier) {
-        // Same inner padding as the tool palette and the menu bar, so the top row lines up at one height.
-        Row(Modifier.padding(start = Spacing.s, top = Spacing.s, bottom = Spacing.s, end = Spacing.l), verticalAlignment = Alignment.CenterVertically) {
-            ChromeIconButton(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.canvas_back), onClick = onBack, size = Targets.tool)
-            Text(
-                name,
-                style = MaterialTheme.typography.titleSmall,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.widthIn(max = 280.dp),
-            )
-        }
+    // A tool group like the other bars, so the top row shares one height and the back button's hover is concentric.
+    ToolGroup(modifier) {
+        ChromeIconButton(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.canvas_back), onClick = onBack, size = Targets.tool)
+        Text(
+            name,
+            style = MaterialTheme.typography.titleSmall,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.widthIn(max = 280.dp).padding(end = Spacing.s),
+        )
     }
 }
 
@@ -252,38 +240,26 @@ private fun CompactChrome(state: CanvasUiState, actions: CanvasViewModel, panels
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Spacing.s),
         ) {
-            FloatingChrome(shape = CircleShape) {
-                ChromeIconButton(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.canvas_back), onClick = onBack)
+            ToolGroup {
+                ChromeIconButton(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.canvas_back), onClick = onBack, size = Targets.tool)
             }
             ZoomChip(sketch.viewInfo, onReset = sketch::resetView, onFit = sketch::fitToContent)
         }
-        FloatingChrome(Modifier.align(Alignment.TopEnd)) {
-            // The open panel's button borrows the selection indicator; its corners follow this bar's round ends.
-            ToolIndicatorHost(selectedKey = panels.openKey, modifier = Modifier.padding(Spacing.s)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.xxs)) {
-                UndoRedo(sketch)
-                MoreButton(state, actions, panels, PanelPlacement.Below)
-            }
-            }
+        ToolGroup(Modifier.align(Alignment.TopEnd), selectedKey = panels.openKey) {
+            UndoRedo(sketch)
+            MoreButton(state, actions, panels, PanelPlacement.Below)
         }
         // Bottom toolbar sits in the thumb zone.
-        FloatingChrome(Modifier.align(Alignment.BottomCenter)) {
-            ToolIndicatorHost(
-                selectedKey = panels.openKey,
-                fallbackKey = if (state.tool is Tool.Brush) BrushSlot else state.tool,
-                modifier = Modifier.padding(Spacing.s),
-            ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(Spacing.xxs),
-            ) {
-                BrushSettingsButton(state, actions, panels, PanelPlacement.Above, showPicker = true, selected = state.tool is Tool.Brush, modifier = Modifier.toolIndicatorTarget(BrushSlot))
-                EraserToolButton(state, actions, panels, PanelPlacement.Above)
-                LassoToolButton(state, actions, panels, PanelPlacement.Above)
-                ColorButton(state, actions, panels, PanelPlacement.Above)
-                LayersButton(state, actions, panels, PanelPlacement.Above)
-            }
-            }
+        ToolGroup(
+            Modifier.align(Alignment.BottomCenter),
+            selectedKey = panels.openKey,
+            fallbackKey = if (state.tool is Tool.Brush) BrushSlot else state.tool,
+        ) {
+            BrushSettingsButton(state, actions, panels, PanelPlacement.Above, showPicker = true, selected = state.tool is Tool.Brush, modifier = Modifier.toolIndicatorTarget(BrushSlot))
+            EraserToolButton(state, actions, panels, PanelPlacement.Above)
+            LassoToolButton(state, actions, panels, PanelPlacement.Above)
+            ColorButton(state, actions, panels, PanelPlacement.Above)
+            LayersButton(state, actions, panels, PanelPlacement.Above)
         }
     }
 }
