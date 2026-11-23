@@ -72,6 +72,8 @@ import app.pensel.core.model.SelectionShape
 import app.pensel.core.model.ToolSettings
 import app.pensel.core.model.supportsPressure
 import app.pensel.core.engine.LayerInfo
+import app.pensel.core.engine.BrushPreview as InkBrushPreview
+import app.pensel.core.model.BrushSpec
 import app.pensel.core.engine.LayersState
 import app.pensel.core.model.LayerId
 import androidx.compose.animation.AnimatedVisibility
@@ -155,37 +157,11 @@ internal fun BrushPanel(
     }
 }
 
-/**
- * Lightweight UI preview of the brush character. Phase 5 replaces this with a real Ink stroke rendered by the
- * engine so the preview is pixel-identical to the canvas.
- */
+/** The brush as the canvas will draw it: a real Ink stroke on a piece of paper. */
 @Composable
 private fun BrushPreview(kind: BrushKind, settings: BrushSettings, color: ArtColor) {
     Surface(shape = RoundedCornerShape(Radii.m), color = PaperColor, modifier = Modifier.fillMaxWidth().height(72.dp)) {
-        // Segments are drawn opaque into an offscreen layer and the opacity is applied once, so overlapping
-        // segment ends do not show up as darker stripes (like Ink, a stroke never darkens itself).
-        Canvas(
-            Modifier
-                .fillMaxWidth()
-                .height(72.dp)
-                .graphicsLayer { alpha = settings.opacity; compositingStrategy = CompositingStrategy.Offscreen }
-                .semantics { contentDescription = "" },
-        ) {
-            val segments = 48
-            val inset = 20.dp.toPx()
-            val w = size.width - inset * 2
-            val baseWidth = (settings.size * density * 0.6f).coerceIn(0.75f, size.height * 0.6f)
-            val c = color.toComposeColor()
-            val cap = if (kind == BrushKind.Marker) StrokeCap.Square else StrokeCap.Round
-            var prev = Offset(inset, size.height / 2)
-            for (i in 1..segments) {
-                val t = i / segments.toFloat()
-                val p = Offset(inset + w * t, size.height / 2 + sin(t * 2 * PI).toFloat() * size.height * 0.22f)
-                val pressure = if (settings.pressureEnabled) 0.35f + 0.65f * sin(t * PI).toFloat() else 1f
-                drawLine(c, prev, p, strokeWidth = baseWidth * pressure, cap = cap)
-                prev = p
-            }
-        }
+        InkBrushPreview(BrushSpec.of(kind, settings, color, zoom = 1f), Modifier.fillMaxWidth().height(72.dp))
     }
 }
 
