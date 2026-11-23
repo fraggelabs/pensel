@@ -65,7 +65,12 @@ import app.pensel.feature.canvas.ui.BrushPanel
 import app.pensel.feature.canvas.ui.ColorPanel
 import app.pensel.feature.canvas.ui.LayersPanel
 import app.pensel.feature.canvas.ui.MorePanel
-import app.pensel.feature.canvas.ui.PaperBackground
+import app.pensel.feature.canvas.ui.SpikeHud
+import app.pensel.feature.canvas.ui.isDebuggable
+import app.pensel.core.engine.InkConfig
+import app.pensel.core.engine.SketchController
+import app.pensel.core.engine.SketchSurface
+import androidx.compose.ui.platform.LocalInspectionMode
 import app.pensel.feature.canvas.ui.icon
 import app.pensel.feature.canvas.ui.label
 import app.pensel.feature.canvas.ui.toComposeColor
@@ -85,12 +90,25 @@ fun CanvasRoute(viewModel: CanvasViewModel, onBack: () -> Unit) {
 private fun CanvasScreen(state: CanvasUiState, actions: CanvasViewModel, onBack: () -> Unit) {
     val panels = remember { ExpandingPanelState() }
     val summary = stringResource(R.string.canvas_summary, state.projectName, state.layers.size)
+    val sketch = remember { SketchController() }
+    val inkConfig = InkConfig(
+        tool = state.tool,
+        brush = state.activeBrush,
+        settings = state.activeBrushSettings,
+        color = state.color,
+        background = state.background,
+    )
 
     ExpandingPanelHost(panels, Modifier.fillMaxSize()) {
         // Paper is light regardless of UI theme → system bar icons must be dark to stay visible.
         DarkSystemBarIcons()
-        // The artwork surface. Phase 2/3 replaces this with the engine's camera-driven renderer.
-        PaperBackground(state.background, Modifier.fillMaxSize().semantics { contentDescription = summary })
+        // The artwork surface: camera-driven paper, dry ink and front-buffered wet ink (phase 1b spike engine).
+        SketchSurface(sketch, inkConfig, Modifier.fillMaxSize().semantics { contentDescription = summary })
+        if (LocalInspectionMode.current.not() && isDebuggable()) {
+            Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(Spacing.chromeInset)) {
+                SpikeHud(sketch, Modifier.align(Alignment.TopCenter).padding(top = 64.dp))
+            }
+        }
 
         AdaptiveBox(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(Spacing.chromeInset)) { layoutClass ->
             AnimatedVisibility(
@@ -99,8 +117,8 @@ private fun CanvasScreen(state: CanvasUiState, actions: CanvasViewModel, onBack:
                 exit = fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
             ) {
                 when (layoutClass) {
-                    LayoutClass.Compact -> CompactChrome(state, actions, panels, onBack)
-                    LayoutClass.Medium, LayoutClass.Expanded -> LargeChrome(state, actions, panels, onBack)
+                    LayoutClass.Compact -> CompactChrome(state, actions, panels, sketch, onBack)
+                    LayoutClass.Medium, LayoutClass.Expanded -> LargeChrome(state, actions, panels, sketch, onBack)
                 }
             }
             AnimatedVisibility(
@@ -120,7 +138,7 @@ private fun CanvasScreen(state: CanvasUiState, actions: CanvasViewModel, onBack:
 // ------------------------------------------------------------------------------------------------ tablet
 
 @Composable
-private fun LargeChrome(state: CanvasUiState, actions: CanvasViewModel, panels: ExpandingPanelState, onBack: () -> Unit) {
+private fun LargeChrome(state: CanvasUiState, actions: CanvasViewModel, panels: ExpandingPanelState, sketch: SketchController, onBack: () -> Unit) {
     val railAlignment = if (state.handedness == Handedness.Right) Alignment.CenterStart else Alignment.CenterEnd
     val panelSide = if (state.handedness == Handedness.Right) PanelPlacement.End else PanelPlacement.Start
     Box(Modifier.fillMaxSize()) {
@@ -128,7 +146,7 @@ private fun LargeChrome(state: CanvasUiState, actions: CanvasViewModel, panels: 
 
         FloatingChrome(Modifier.align(Alignment.TopEnd)) {
             Row(Modifier.padding(horizontal = Spacing.xs), verticalAlignment = Alignment.CenterVertically) {
-                UndoRedo()
+                UndoRedo(sketch::undo)
                 LayersButton(state, actions, panels, PanelPlacement.Below)
                 MoreButton(state, actions, panels, PanelPlacement.Below)
             }
@@ -171,16 +189,16 @@ private fun TitleIsland(name: String, onBack: () -> Unit, modifier: Modifier = M
 }
 
 @Composable
-private fun UndoRedo() {
-    // Enabled once the command history exists (phase 3). Shown disabled rather than hidden so layout is stable.
-    ChromeIconButton(Icons.AutoMirrored.Rounded.Undo, stringResource(R.string.canvas_undo), onClick = {}, enabled = false)
+private fun UndoRedo(onUndo: () -> Unit) {
+    // Spike: undo removes the last stroke. Redo arrives with the command history (phase 3).
+    ChromeIconButton(Icons.AutoMirrored.Rounded.Undo, stringResource(R.string.canvas_undo), onClick = onUndo)
     ChromeIconButton(Icons.AutoMirrored.Rounded.Redo, stringResource(R.string.canvas_redo), onClick = {}, enabled = false)
 }
 
 // ------------------------------------------------------------------------------------------------ phone
 
 @Composable
-private fun CompactChrome(state: CanvasUiState, actions: CanvasViewModel, panels: ExpandingPanelState, onBack: () -> Unit) {
+private fun CompactChrome(state: CanvasUiState, actions: CanvasViewModel, panels: ExpandingPanelState, sketch: SketchController, onBack: () -> Unit) {
     Box(Modifier.fillMaxSize()) {
         Row(Modifier.align(Alignment.TopStart), verticalAlignment = Alignment.CenterVertically) {
             FloatingChrome(shape = CircleShape) {
@@ -189,7 +207,7 @@ private fun CompactChrome(state: CanvasUiState, actions: CanvasViewModel, panels
         }
         FloatingChrome(Modifier.align(Alignment.TopEnd)) {
             Row(Modifier.padding(horizontal = Spacing.xs), verticalAlignment = Alignment.CenterVertically) {
-                UndoRedo()
+                UndoRedo(sketch::undo)
                 MoreButton(state, actions, panels, PanelPlacement.Below)
             }
         }
