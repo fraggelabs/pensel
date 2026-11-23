@@ -1,0 +1,27 @@
+package app.pensel.core.engine
+
+import app.pensel.core.model.Camera
+
+/**
+ * State of one open drawing that must outlive the view: the document and where the user was looking.
+ * A [SketchView] attaches to a session; rotating the device or leaving the canvas and coming back reuses it.
+ *
+ * In memory only until the project file arrives (phase 6).
+ */
+class SketchSession {
+    val document = SketchDocument()
+    /** Last camera, or null before the first layout. The viewport size is re-applied on attach. */
+    internal var camera: Camera? = null
+    internal var fingerDraws = true
+}
+
+/** Process-wide sessions keyed by project id. */
+object SketchSessions {
+    private val sessions = HashMap<String, SketchSession>()
+
+    fun forProject(projectId: String): SketchSession = synchronized(sessions) { sessions.getOrPut(projectId) { SketchSession() } }
+
+    fun discard(projectId: String) {
+        synchronized(sessions) { sessions.remove(projectId) }?.document?.clear()
+    }
+}

@@ -4,7 +4,9 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.CompositionLocalProvider
 import app.pensel.core.designsystem.theme.PenselTheme
+import app.pensel.feature.canvas.ui.LocalCanvasDevTools
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -17,7 +19,9 @@ class MainActivity : ComponentActivity() {
         val container = (application as PenselApplication).container
         setContent {
             PenselTheme {
-                PenselNavigation(container)
+                CompositionLocalProvider(LocalCanvasDevTools provides (BuildConfig.BUILD_TYPE != "release")) {
+                    PenselNavigation(container)
+                }
             }
         }
     }

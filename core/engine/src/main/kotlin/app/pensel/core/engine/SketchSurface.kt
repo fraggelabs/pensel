@@ -12,11 +12,16 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicLong
 
-/** Handle the UI uses to talk to the drawing surface (undo, debug actions) and to observe its stats. */
+/**
+ * Handle the UI uses to talk to the drawing surface (undo, camera commands, debug actions) and to observe it.
+ * Keep it in a ViewModel: it holds the [session], which must survive configuration changes.
+ */
 @Stable
-class SketchController {
+class SketchController(val session: SketchSession) {
     internal var view: SketchView? = null
     var stats by mutableStateOf(SketchStats())
+        internal set
+    var viewInfo by mutableStateOf(ViewInfo())
         internal set
     var busy by mutableStateOf(false)
         private set
@@ -25,9 +30,11 @@ class SketchController {
     fun clear() = view?.clear()
     fun deleteSelection() = view?.deleteSelection()
     fun resetView() = view?.resetView()
+    fun resetRotation() = view?.resetRotation()
+    fun fitToContent() = view?.fitToContent()
     fun runBenchmark() = view?.runBenchmark()
     fun resetFrameStats() = view?.resetFrameStats()
-    fun setFingerDraws(enabled: Boolean) = view?.setFingerDraws(enabled)
+    fun setFingerDraws(enabled: Boolean) = view?.changeFingerDraws(enabled)
 
     suspend fun generate(count: Int) {
         val v = view ?: return
@@ -49,8 +56,9 @@ class SketchController {
 fun SketchSurface(controller: SketchController, config: InkConfig, modifier: Modifier = Modifier) {
     AndroidView(
         factory = { context ->
-            SketchView(context).also { view ->
+            SketchView(context, controller.session).also { view ->
                 view.onStats = { controller.stats = it }
+                view.onView = { controller.viewInfo = it }
                 controller.view = view
             }
         },

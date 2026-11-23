@@ -37,6 +37,11 @@
     <string name="more_right_handed">Högerhänt</string>
     <string name="more_left_handed">Vänsterhänt</string>
     <string name="more_hide_ui">Dölj gränssnittet</string>
+    <string name="more_view">Vy</string>
+    <string name="view_fit">Visa hela ritningen</string>
+    <string name="view_reset">Verklig storlek (100 %)</string>
+    <string name="view_reset_rotation">Räta upp sidan</string>
+    <string name="zoom_indicator">Zoom %1$d %%, rotation %2$d°. Tryck för att återställa eller anpassa vyn.</string>
     <string name="background_blank">Tom</string>
     <string name="background_dots">Punkter</string>
     <string name="background_grid">Rutnät</string>
