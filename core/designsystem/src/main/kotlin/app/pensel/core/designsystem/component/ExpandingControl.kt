@@ -285,6 +285,23 @@ fun ExpandingToolButton(
         val boundsTransform = remember(boundsSpec) { BoundsTransform { _, _ -> boundsSpec } }
         val fade = if (reducedMotion) spring<Float>(stiffness = Spring.StiffnessHigh) else MaterialTheme.motionScheme.fastEffectsSpec()
         val shape = RoundedCornerShape(Radii.m)
+        // While the panel is out, the button's own surface *is* the panel. Keep the icon in its slot, highlighted, so
+        // the toolbar does not show a hole and it stays clear which button the panel belongs to.
+        AnimatedVisibility(visible = open, enter = fadeIn(fade), exit = fadeOut(fade)) {
+            val onIndicator = selected && isInsideToolIndicatorHost
+            Surface(
+                shape = shape,
+                color = when {
+                    onIndicator -> Color.Transparent // the travelling indicator already paints the background
+                    selected -> MaterialTheme.colorScheme.primary
+                    else -> MaterialTheme.colorScheme.secondaryContainer
+                },
+                contentColor = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSecondaryContainer,
+                modifier = Modifier.size(Targets.tool),
+            ) {
+                Box(contentAlignment = Alignment.Center) { icon() }
+            }
+        }
         AnimatedVisibility(visible = !open, enter = fadeIn(fade), exit = fadeOut(fade)) {
             Surface(
                 shape = shape,
