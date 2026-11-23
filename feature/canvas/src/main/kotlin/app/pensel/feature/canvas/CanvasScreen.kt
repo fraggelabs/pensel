@@ -1,6 +1,21 @@
 package app.pensel.feature.canvas
 
 import androidx.compose.animation.AnimatedVisibility
+import android.content.Intent
+import androidx.compose.foundation.background
+import androidx.compose.material3.LoadingIndicator
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import app.pensel.core.model.ExportArea
+import app.pensel.feature.canvas.ui.ExportDialog
+import app.pensel.feature.canvas.ui.PaperColor
+import kotlinx.coroutines.delay
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -92,8 +107,96 @@ private data object BrushSlot
 @Composable
 fun CanvasRoute(viewModel: CanvasViewModel, onBack: () -> Unit) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    CanvasScreen(state, viewModel, onBack)
+    val context = LocalContext.current
+    // Leaving the app saves at once: the process may be killed any time after this.
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { viewModel.onStop() }
+    LaunchedEffect(state.missing) { if (state.missing) onBack() }
+    Box(Modifier.fillMaxSize()) {
+        if (state.loading) CanvasLoading() else CanvasScreen(state, viewModel, onBack)
+        CanvasNoticeChip(state.notice, onDismiss = { viewModel.showNotice(null) }, Modifier.align(Alignment.BottomCenter))
+    }
+    if (state.exportDialogOpen && !state.loading) {
+        val options = state.exportOptions
+        val hasSelection = viewModel.sketch.selection != null
+        val effective = if (options.area == ExportArea.Selection && !hasSelection) options.copy(area = ExportArea.Everything) else options
+        val plan = remember(effective, hasSelection) { viewModel.planExport(effective) }
+        ExportDialog(
+            options = effective,
+            hasSelection = hasSelection,
+            plan = plan,
+            exporting = state.exporting,
+            onOptions = viewModel::setExportOptions,
+            onSave = {
+                if (effective != options) viewModel.setExportOptions(effective)
+                viewModel.closeExport()
+                viewModel.export(share = false) { _, _ -> }
+            },
+            onShare = {
+                if (effective != options) viewModel.setExportOptions(effective)
+                viewModel.export(share = true) { uri, mime ->
+                    viewModel.closeExport()
+                    val send = Intent(Intent.ACTION_SEND).setType(mime).putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    context.startActivity(Intent.createChooser(send, null))
+                }
+            },
+            onDismiss = viewModel::closeExport,
+        )
+    }
 }
+
+/** Paper while the drawing is read; the spinner only appears if that takes a noticeable moment. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun CanvasLoading() {
+    var showSpinner by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { delay(300); showSpinner = true }
+    DarkSystemBarIcons()
+    Box(Modifier.fillMaxSize().background(PaperColor), contentAlignment = Alignment.Center) {
+        if (showSpinner) LoadingIndicator(Modifier.size(64.dp))
+    }
+}
+
+/** A short message over the canvas (saved, restored, failed …) that goes away by itself. */
+@Composable
+private fun CanvasNoticeChip(notice: CanvasNotice?, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
+    LaunchedEffect(notice) {
+        if (notice != null) { delay(if (notice.isProblem) 8_000 else 3_500); onDismiss() }
+    }
+    var last by remember { mutableStateOf(notice) }
+    if (notice != null) last = notice
+    AnimatedVisibility(
+        visible = notice != null,
+        enter = fadeIn() + scaleIn(MaterialTheme.motionScheme.fastSpatialSpec()),
+        exit = fadeOut() + scaleOut(),
+        modifier = modifier.windowInsetsPadding(WindowInsets.safeDrawing).padding(Spacing.chromeInset).padding(bottom = 72.dp),
+    ) {
+        val shown = last ?: return@AnimatedVisibility
+        FloatingChrome {
+            Row(Modifier.padding(start = Spacing.l, end = Spacing.xs).semantics { liveRegion = LiveRegionMode.Polite }, verticalAlignment = Alignment.CenterVertically) {
+                Text(shown.message(), style = MaterialTheme.typography.labelLarge, modifier = Modifier.widthIn(max = 480.dp).padding(vertical = Spacing.s))
+                ChromeIconButton(Icons.Rounded.Close, stringResource(R.string.notice_dismiss), onClick = onDismiss)
+            }
+        }
+    }
+}
+
+private val CanvasNotice.isProblem: Boolean
+    get() = this == CanvasNotice.RestoredFromBackup || this == CanvasNotice.Unreadable || this == CanvasNotice.StrokesSkipped ||
+        this == CanvasNotice.SaveFailed || this == CanvasNotice.ExportFailed || this == CanvasNotice.ExportDownscaled
+
+@Composable
+private fun CanvasNotice.message(): String = stringResource(
+    when (this) {
+        CanvasNotice.RestoredFromBackup -> R.string.notice_restored_backup
+        CanvasNotice.Unreadable -> R.string.notice_unreadable
+        CanvasNotice.StrokesSkipped -> R.string.notice_strokes_skipped
+        CanvasNotice.SaveFailed -> R.string.notice_save_failed
+        CanvasNotice.Exported -> R.string.notice_exported
+        CanvasNotice.ExportDownscaled -> R.string.notice_export_downscaled
+        CanvasNotice.ExportFailed -> R.string.notice_export_failed
+        CanvasNotice.NothingToExport -> R.string.export_nothing
+    },
+)
 
 @Composable
 private fun CanvasScreen(state: CanvasUiState, actions: CanvasViewModel, onBack: () -> Unit) {
@@ -443,6 +546,7 @@ private fun MoreButton(state: CanvasUiState, actions: CanvasViewModel, panels: E
                 onSideButton = { action -> actions.updateTools { it.copy(sideButton = action) } },
                 fingerDraws = sketch.stats.fingerDraws,
                 onFingerDraws = { sketch.setFingerDraws(it) },
+                onExport = { panels.close(); actions.openExport() },
                 onHideChrome = {
                     panels.close()
                     actions.setChromeHidden(true)

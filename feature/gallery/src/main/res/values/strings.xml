@@ -26,4 +26,9 @@
     <string name="action_undo">Undo</string>
     <string name="action_save">Save</string>
     <string name="action_cancel">Cancel</string>
+
+    <string name="gallery_sort">Sort</string>
+    <string name="gallery_sort_modified">Last edited</string>
+    <string name="gallery_sort_created">Newest</string>
+    <string name="gallery_sort_name">Name</string>
 </resources>

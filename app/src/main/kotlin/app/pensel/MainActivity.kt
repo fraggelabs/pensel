@@ -7,6 +7,8 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.CompositionLocalProvider
 import app.pensel.core.designsystem.theme.PenselTheme
 import app.pensel.feature.canvas.ui.LocalCanvasDevTools
+import app.pensel.core.model.ProjectId
+import kotlinx.coroutines.runBlocking
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -18,10 +20,15 @@ class MainActivity : ComponentActivity() {
         }
         preferHighestRefreshRate()
         val container = (application as PenselApplication).container
+        // Cold start: reopen the drawing that was open when the app last stopped (crash, or killed in the
+        // background). A restored activity already has its back stack. Reading two small files takes a few ms.
+        val reopen = if (savedInstanceState != null) null else runBlocking {
+            container.settings.get(AppContainer.KeyOpenProject)?.takeIf { container.storage.get(ProjectId(it)) != null }
+        }
         setContent {
             PenselTheme {
                 CompositionLocalProvider(LocalCanvasDevTools provides (BuildConfig.BUILD_TYPE != "release")) {
-                    PenselNavigation(container)
+                    PenselNavigation(container, reopen)
                 }
             }
         }

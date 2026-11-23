@@ -26,4 +26,9 @@
     <string name="action_undo">Ångra</string>
     <string name="action_save">Spara</string>
     <string name="action_cancel">Avbryt</string>
+
+    <string name="gallery_sort">Sortera</string>
+    <string name="gallery_sort_modified">Senast ändrad</string>
+    <string name="gallery_sort_created">Senast skapad</string>
+    <string name="gallery_sort_name">Namn</string>
 </resources>

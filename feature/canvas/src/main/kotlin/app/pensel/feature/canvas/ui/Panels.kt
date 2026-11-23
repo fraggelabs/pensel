@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.IosShare
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Visibility
@@ -111,7 +112,7 @@ private fun PanelTitle(text: String) {
 }
 
 @Composable
-private fun SectionLabel(text: String, value: String? = null) {
+internal fun SectionLabel(text: String, value: String? = null) {
     Row(Modifier.fillMaxWidth().padding(top = Spacing.s), verticalAlignment = Alignment.CenterVertically) {
         Text(text, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
         if (value != null) Text(value, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -460,8 +461,11 @@ internal fun MorePanel(
     onSideButton: (SideButtonAction) -> Unit,
     fingerDraws: Boolean,
     onFingerDraws: (Boolean) -> Unit,
+    onExport: () -> Unit,
 ) {
     Column(Modifier.padding(PanelPadding).verticalScroll(rememberScrollState())) {
+        MenuRow(Icons.Rounded.IosShare, stringResource(R.string.export_image), onExport)
+        HorizontalDivider(Modifier.padding(vertical = Spacing.m))
         SectionLabel(stringResource(R.string.more_view))
         Spacer(Modifier.height(Spacing.xs))
         MenuRow(Icons.Rounded.FitScreen, stringResource(R.string.view_fit), onFit)

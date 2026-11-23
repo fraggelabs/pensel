@@ -42,6 +42,16 @@ class SketchController(val session: SketchSession) {
     fun deleteSelection() = view?.deleteSelection()
     fun duplicateSelection() = view?.duplicateSelection()
     fun clearSelection() = view?.clearSelection()
+
+    /**
+     * A copy of what to export or thumbnail: all visible layers, or only the selection (null if nothing is
+     * selected). Main thread.
+     */
+    fun rasterSnapshot(selectionOnly: Boolean = false): RasterSnapshot? {
+        if (!selectionOnly) return SketchRasterizer.snapshot(session.document)
+        val selected = view?.selectedStrokes().orEmpty()
+        return if (selected.isEmpty()) null else SketchRasterizer.snapshot(session.document, selected)
+    }
     fun recolorSelection(argb: Int) = view?.recolorSelection(argb)
     fun setSelectionWidth(factor: Float) = view?.setSelectionWidth(factor)
     fun commitSelectionWidth() = view?.commitSelectionWidth()
