@@ -3,7 +3,7 @@
 Date: 2026-11-23 · Status: proposed (awaiting review)
 
 ## Decision
-- **Default:** the UI uses Pensel's own palette: coral accent, slate and sage secondaries, warm graphite neutrals
+- **Default:** the UI uses Pensel's own palette: coral accent, slate and sage secondaries, warm graphite neutrals in dark theme and a pure white background with neutral (untinted) greys in light theme, so the warm paper of the drawings always stands out; sketch cards also get a hairline edge
   (`Color.kt`). Before this, Android 12+ always used Material You colours, so the app looked different on every
   device and its contrast was not under our control. On the Tab S9+ (black wallpaper) the Samsung palette made it
   blue.

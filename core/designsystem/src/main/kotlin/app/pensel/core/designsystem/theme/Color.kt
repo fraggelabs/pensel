@@ -55,19 +55,38 @@ private object Tones {
     val nv90 = Color(0xFFEFE0D9)
 }
 
+/*
+ * Light UI surfaces are neutral (no warm tint) with a pure white background: the paper of the drawings is warm
+ * off-white (#FBF8F3), and warm UI surfaces made sketch cards and the canvas edge blend into the app.
+ */
+private object LightNeutrals {
+    val white = Color(0xFFFFFFFF)
+    val n97 = Color(0xFFF6F6F7)
+    val n95 = Color(0xFFF0F0F2)
+    val n93 = Color(0xFFEAEAEC)
+    val n91 = Color(0xFFE4E4E7)
+    val n87 = Color(0xFFDBDBDE)
+    val n80 = Color(0xFFC8C7CC)
+    val n50 = Color(0xFF77767C)
+    val n30 = Color(0xFF47464B)
+    val n10 = Color(0xFF1B1B1E)
+    val n20 = Color(0xFF303033)
+}
+
 internal val PenselLightColors: ColorScheme = with(Tones) {
+    val n = LightNeutrals
     lightColorScheme(
         primary = coral40, onPrimary = neutral100, primaryContainer = coral90, onPrimaryContainer = coral30,
         secondary = slate40, onSecondary = neutral100, secondaryContainer = slate90, onSecondaryContainer = slate30,
         tertiary = sage40, onTertiary = neutral100, tertiaryContainer = sage90, onTertiaryContainer = sage30,
-        background = neutral98, onBackground = neutral10,
-        surface = neutral98, onSurface = neutral10,
-        surfaceVariant = nv90, onSurfaceVariant = nv30,
-        surfaceDim = neutral87, surfaceBright = neutral98,
-        surfaceContainerLowest = neutral100, surfaceContainerLow = neutral96, surfaceContainer = neutral94,
-        surfaceContainerHigh = neutral92, surfaceContainerHighest = neutral90,
-        outline = nv50, outlineVariant = nv80,
-        inverseSurface = neutral20, inverseOnSurface = neutral94, inversePrimary = coral80,
+        background = n.white, onBackground = n.n10,
+        surface = n.white, onSurface = n.n10,
+        surfaceVariant = n.n91, onSurfaceVariant = n.n30,
+        surfaceDim = n.n87, surfaceBright = n.white,
+        surfaceContainerLowest = n.white, surfaceContainerLow = n.n97, surfaceContainer = n.n95,
+        surfaceContainerHigh = n.n93, surfaceContainerHighest = n.n91,
+        outline = n.n50, outlineVariant = n.n80,
+        inverseSurface = n.n20, inverseOnSurface = n.n95, inversePrimary = coral80,
     )
 }
 

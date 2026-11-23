@@ -5,6 +5,7 @@ package app.pensel.feature.gallery
 import android.graphics.BitmapFactory
 import android.text.format.DateUtils
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.runtime.produceState
@@ -241,6 +242,8 @@ private fun ProjectCard(
             color = ThumbnailPaper,
             tonalElevation = 0.dp,
             shadowElevation = 1.dp,
+            // The paper is close to light backgrounds: a hairline keeps every card distinct in any theme.
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(4f / 3f)
