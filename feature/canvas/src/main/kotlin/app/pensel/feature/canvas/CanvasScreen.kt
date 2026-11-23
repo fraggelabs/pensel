@@ -61,6 +61,7 @@ import app.pensel.core.designsystem.component.toolIndicatorTarget
 import app.pensel.core.designsystem.icon.PenselIcons
 import app.pensel.core.designsystem.theme.Spacing
 import app.pensel.core.designsystem.theme.Targets
+import app.pensel.core.designsystem.theme.Radii
 import app.pensel.core.model.BrushKind
 import app.pensel.core.model.Handedness
 import app.pensel.core.model.Tool
@@ -182,10 +183,13 @@ private fun LargeChrome(state: CanvasUiState, actions: CanvasViewModel, panels: 
         TitleIsland(state.projectName, onBack, Modifier.align(Alignment.TopStart))
 
         FloatingChrome(Modifier.align(Alignment.TopEnd)) {
-            Row(Modifier.padding(horizontal = Spacing.xs), verticalAlignment = Alignment.CenterVertically) {
+            // The open panel's button borrows the selection indicator; its corners follow this bar's round ends.
+            ToolIndicatorHost(selectedKey = panels.openKey, modifier = Modifier.padding(horizontal = Spacing.xs), outerCorner = Radii.xxl - Spacing.xs) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 UndoRedo(sketch)
                 LayersButton(state, actions, panels, PanelPlacement.Below)
                 MoreButton(state, actions, panels, PanelPlacement.Below)
+            }
             }
         }
 
@@ -197,7 +201,7 @@ private fun LargeChrome(state: CanvasUiState, actions: CanvasViewModel, panels: 
         )
 
         FloatingChrome(Modifier.align(railAlignment)) {
-            ToolIndicatorHost(selectedKey = state.tool, modifier = Modifier.padding(Spacing.s)) {
+            ToolIndicatorHost(selectedKey = panels.openKey, fallbackKey = state.tool, modifier = Modifier.padding(Spacing.s)) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(Spacing.xxs),
@@ -253,15 +257,19 @@ private fun CompactChrome(state: CanvasUiState, actions: CanvasViewModel, panels
             ZoomChip(sketch.viewInfo, onReset = sketch::resetView, onFit = sketch::fitToContent)
         }
         FloatingChrome(Modifier.align(Alignment.TopEnd)) {
-            Row(Modifier.padding(horizontal = Spacing.xs), verticalAlignment = Alignment.CenterVertically) {
+            // The open panel's button borrows the selection indicator; its corners follow this bar's round ends.
+            ToolIndicatorHost(selectedKey = panels.openKey, modifier = Modifier.padding(horizontal = Spacing.xs), outerCorner = Radii.xxl - Spacing.xs) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 UndoRedo(sketch)
                 MoreButton(state, actions, panels, PanelPlacement.Below)
+            }
             }
         }
         // Bottom toolbar sits in the thumb zone.
         FloatingChrome(Modifier.align(Alignment.BottomCenter)) {
             ToolIndicatorHost(
-                selectedKey = if (state.tool is Tool.Brush) BrushSlot else state.tool,
+                selectedKey = panels.openKey,
+                fallbackKey = if (state.tool is Tool.Brush) BrushSlot else state.tool,
                 modifier = Modifier.padding(Spacing.s),
             ) {
             Row(

@@ -77,12 +77,12 @@ fun ToolToggle(
         label = "toolCorner",
     )
     val container by animateColorAsState(
-        targetValue = if (selected && !sharedIndicator) MaterialTheme.colorScheme.primary else Color.Transparent,
+        targetValue = if (selected && !sharedIndicator) SelectionColors.container else Color.Transparent,
         animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
         label = "toolContainer",
     )
     val content by animateColorAsState(
-        targetValue = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+        targetValue = if (selected) SelectionColors.content else MaterialTheme.colorScheme.onSurfaceVariant,
         animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
         label = "toolContent",
     )

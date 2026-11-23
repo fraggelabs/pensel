@@ -35,6 +35,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
@@ -60,6 +61,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import app.pensel.core.designsystem.component.ToolToggle
+import app.pensel.core.designsystem.component.SelectionColors
 import app.pensel.core.designsystem.theme.Radii
 import app.pensel.core.designsystem.theme.Spacing
 import app.pensel.core.model.ArtColor
@@ -210,6 +212,7 @@ internal fun LassoPanel(settings: ToolSettings, onChange: ((ToolSettings) -> Too
                     selected = option == settings.lassoMode,
                     onClick = { onChange { it.copy(lassoMode = option) } },
                     shape = SegmentedButtonDefaults.itemShape(i, options.size),
+                    colors = selectionSegmentColors(),
                     label = { Text(stringResource(if (option == LassoMode.Partly) R.string.lasso_partly else R.string.lasso_fully), maxLines = 1) },
                 )
             }
@@ -223,6 +226,7 @@ internal fun LassoPanel(settings: ToolSettings, onChange: ((ToolSettings) -> Too
                     selected = option == settings.selectionShape,
                     onClick = { onChange { it.copy(selectionShape = option) } },
                     shape = SegmentedButtonDefaults.itemShape(i, options.size),
+                    colors = selectionSegmentColors(),
                     label = { Text(stringResource(if (option == SelectionShape.Freehand) R.string.selection_freehand else R.string.selection_rectangle), maxLines = 1) },
                 )
             }
@@ -358,59 +362,60 @@ internal fun LayersPanel(
         layers.asReversed().forEach { layer ->
             val isActive = layer.id == state.active
             val index = layers.indexOf(layer)
+            // Only the name row carries the selection colour; the controls below stay on the panel's own surface,
+            // so the slider and buttons keep their normal contrast.
             Surface(
                 selected = isActive,
                 onClick = { onSelect(layer.id) },
-                color = if (isActive) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
+                color = if (isActive) SelectionColors.container else Color.Transparent,
+                contentColor = if (isActive) SelectionColors.content else MaterialTheme.colorScheme.onSurface,
                 shape = RoundedCornerShape(Radii.m),
                 modifier = Modifier
                     .padding(horizontal = Spacing.s)
                     .fillMaxWidth()
                     .semantics { role = Role.RadioButton },
             ) {
-                Column {
-                    Row(Modifier.padding(start = Spacing.m), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f).padding(vertical = Spacing.s)) {
-                            Text(layer.displayName(), style = MaterialTheme.typography.bodyLarge, maxLines = 1)
-                            Text(
-                                pluralStringResource(R.plurals.layers_strokes, layer.strokes, layer.strokes) +
-                                    if (layer.opacity < 1f) " · ${(layer.opacity * 100).roundToInt()} %" else "",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        val visibilityLabel = stringResource(if (layer.visible) R.string.layers_hide else R.string.layers_show)
-                        IconButton(
-                            onClick = { onVisible(layer.id, !layer.visible) },
-                            modifier = Modifier.semantics { stateDescription = visibilityLabel },
-                        ) {
-                            Icon(if (layer.visible) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff, contentDescription = visibilityLabel)
-                        }
+                Row(Modifier.padding(start = Spacing.m), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f).padding(vertical = Spacing.s)) {
+                        Text(layer.displayName(), style = MaterialTheme.typography.bodyLarge, maxLines = 1)
+                        Text(
+                            pluralStringResource(R.plurals.layers_strokes, layer.strokes, layer.strokes) +
+                                if (layer.opacity < 1f) " · ${(layer.opacity * 100).roundToInt()} %" else "",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = LocalContentColor.current.copy(alpha = 0.75f),
+                        )
                     }
-                    // The active layer opens up with its own controls.
-                    AnimatedVisibility(visible = isActive) {
-                        Column(Modifier.padding(horizontal = Spacing.m)) {
-                            SectionLabel(stringResource(R.string.layers_opacity), "${(layer.opacity * 100).roundToInt()} %")
-                            Slider(
-                                value = layer.opacity,
-                                onValueChange = { onOpacity(layer.id, it) },
-                                onValueChangeFinished = onOpacityDone,
-                            )
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                IconButton(onClick = { onMove(layer.id, 1) }, enabled = index < layers.lastIndex) {
-                                    Icon(Icons.Rounded.ArrowUpward, contentDescription = stringResource(R.string.layers_move_up))
-                                }
-                                IconButton(onClick = { onMove(layer.id, -1) }, enabled = index > 0) {
-                                    Icon(Icons.Rounded.ArrowDownward, contentDescription = stringResource(R.string.layers_move_down))
-                                }
-                                IconButton(onClick = { renaming = layer }) {
-                                    Icon(Icons.Rounded.Edit, contentDescription = stringResource(R.string.layers_rename))
-                                }
-                                Spacer(Modifier.weight(1f))
-                                IconButton(onClick = { onDelete(layer.id) }, enabled = layers.size > 1) {
-                                    Icon(Icons.Rounded.Delete, contentDescription = stringResource(R.string.layers_delete))
-                                }
-                            }
+                    val visibilityLabel = stringResource(if (layer.visible) R.string.layers_hide else R.string.layers_show)
+                    IconButton(
+                        onClick = { onVisible(layer.id, !layer.visible) },
+                        modifier = Modifier.semantics { stateDescription = visibilityLabel },
+                    ) {
+                        Icon(if (layer.visible) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff, contentDescription = visibilityLabel)
+                    }
+                }
+            }
+            // The active layer opens up with its own controls.
+            AnimatedVisibility(visible = isActive) {
+                Column(Modifier.padding(horizontal = Spacing.l)) {
+                    SectionLabel(stringResource(R.string.layers_opacity), "${(layer.opacity * 100).roundToInt()} %")
+                    Slider(
+                        value = layer.opacity,
+                        onValueChange = { onOpacity(layer.id, it) },
+                        onValueChangeFinished = onOpacityDone,
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = { onMove(layer.id, 1) }, enabled = index < layers.lastIndex) {
+                            Icon(Icons.Rounded.ArrowUpward, contentDescription = stringResource(R.string.layers_move_up))
+                        }
+                        IconButton(onClick = { onMove(layer.id, -1) }, enabled = index > 0) {
+                            Icon(Icons.Rounded.ArrowDownward, contentDescription = stringResource(R.string.layers_move_down))
+                        }
+                        IconButton(onClick = { renaming = layer }) {
+                            Icon(Icons.Rounded.Edit, contentDescription = stringResource(R.string.layers_rename))
+                        }
+                        Spacer(Modifier.weight(1f))
+                        IconButton(onClick = { onDelete(layer.id) }, enabled = layers.size > 1) {
+                            Icon(Icons.Rounded.Delete, contentDescription = stringResource(R.string.layers_delete))
                         }
                     }
                 }
@@ -484,6 +489,7 @@ internal fun MorePanel(
                     selected = option == sideButton,
                     onClick = { onSideButton(option) },
                     shape = SegmentedButtonDefaults.itemShape(i, options.size),
+                    colors = selectionSegmentColors(),
                     label = { Text(option.label(), maxLines = 1) },
                 )
             }
@@ -505,6 +511,7 @@ internal fun MorePanel(
                     selected = option == background,
                     onClick = { onBackground(option) },
                     shape = SegmentedButtonDefaults.itemShape(i, options.size),
+                    colors = selectionSegmentColors(),
                     label = { Text(option.label(), maxLines = 1) },
                 )
             }
@@ -518,6 +525,7 @@ internal fun MorePanel(
                     selected = option == handedness,
                     onClick = { onHandedness(option) },
                     shape = SegmentedButtonDefaults.itemShape(i, options.size),
+                    colors = selectionSegmentColors(),
                     label = { Text(stringResource(if (option == Handedness.Right) R.string.more_right_handed else R.string.more_left_handed)) },
                 )
             }
@@ -563,4 +571,12 @@ private fun SideButtonAction.label(): String = stringResource(
         SideButtonAction.Eyedropper -> R.string.pen_button_eyedropper
         SideButtonAction.Off -> R.string.pen_button_off
     },
+)
+
+/** Segmented choices use the app's one selection colour. */
+@Composable
+private fun selectionSegmentColors() = SegmentedButtonDefaults.colors(
+    activeContainerColor = SelectionColors.container,
+    activeContentColor = SelectionColors.content,
+    activeBorderColor = SelectionColors.container,
 )

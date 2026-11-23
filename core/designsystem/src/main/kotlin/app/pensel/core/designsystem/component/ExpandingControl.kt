@@ -270,7 +270,8 @@ fun ExpandingToolButton(
     val showOwnSelection = selected && !isInsideToolIndicatorHost
     Box(
         modifier
-            .then(if (indicatorKey != null) Modifier.toolIndicatorTarget(indicatorKey) else Modifier)
+            // Every expanding button can carry the group's travelling indicator while its panel is open.
+            .toolIndicatorTarget(indicatorKey ?: key)
             .size(Targets.tool)
             .onGloballyPositioned { anchor = it.boundsInRoot() }
             .semantics {
@@ -288,15 +289,15 @@ fun ExpandingToolButton(
         // While the panel is out, the button's own surface *is* the panel. Keep the icon in its slot, highlighted, so
         // the toolbar does not show a hole and it stays clear which button the panel belongs to.
         AnimatedVisibility(visible = open, enter = fadeIn(fade), exit = fadeOut(fade)) {
-            val onIndicator = selected && isInsideToolIndicatorHost
+            // Inside a toolbar group the travelling indicator moves here and paints the background (see the host).
+            val onIndicator = isInsideToolIndicatorHost
             Surface(
                 shape = shape,
                 color = when {
                     onIndicator -> Color.Transparent // the travelling indicator already paints the background
-                    selected -> MaterialTheme.colorScheme.primary
-                    else -> MaterialTheme.colorScheme.secondaryContainer
+                    else -> SelectionColors.container
                 },
-                contentColor = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSecondaryContainer,
+                contentColor = SelectionColors.content,
                 modifier = Modifier.size(Targets.tool),
             ) {
                 Box(contentAlignment = Alignment.Center) { icon() }
@@ -305,8 +306,8 @@ fun ExpandingToolButton(
         AnimatedVisibility(visible = !open, enter = fadeIn(fade), exit = fadeOut(fade)) {
             Surface(
                 shape = shape,
-                color = if (showOwnSelection) MaterialTheme.colorScheme.primary else Color.Transparent,
-                contentColor = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                color = if (showOwnSelection) SelectionColors.container else Color.Transparent,
+                contentColor = if (selected) SelectionColors.content else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = with(host.sharedScope) {
                     Modifier
                         .size(Targets.tool)
