@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import androidx.ink.brush.Brush
 import androidx.ink.brush.BrushBehavior
+import androidx.ink.brush.BrushCoat
 import androidx.ink.brush.BrushFamily
 import androidx.ink.brush.BrushPaint
 import androidx.ink.brush.BrushTip
@@ -42,7 +43,7 @@ object BrushCatalog {
             // Laying the pen down widens the lead like a real pencil.
             .addBehavior(target(TargetNode.Target.WIDTH_MULTIPLIER, 1f, 2.4f, SourceNode.Source.TILT_IN_RADIANS, 0.2f, 1.2f))
             .build()
-        BrushFamily(tip, texturedPaint(PencilGrain, size = 3f), clientBrushFamilyId = "pensel:pencil")
+        BrushFamily.builder().setCoat(BrushCoat(tip, texturedPaint(PencilGrain, size = 3f))).setDeveloperComment("pensel:pencil").build()
     }
 
     private val sketch by lazy {
@@ -55,7 +56,7 @@ object BrushCatalog {
             .addBehavior(BrushBehavior(TargetNode(TargetNode.Target.POSITION_OFFSET_LATERAL_IN_MULTIPLES_OF_BRUSH_SIZE, -0.08f, 0.08f, NoiseNode(7, ProgressDomain.DISTANCE_IN_MULTIPLES_OF_BRUSH_SIZE, 3f))))
             .addBehavior(BrushBehavior(TargetNode(TargetNode.Target.WIDTH_MULTIPLIER, 0.85f, 1.15f, NoiseNode(11, ProgressDomain.DISTANCE_IN_MULTIPLES_OF_BRUSH_SIZE, 1.5f))))
             .build()
-        BrushFamily(tip, texturedPaint(CharcoalGrain, size = 2f), clientBrushFamilyId = "pensel:sketch")
+        BrushFamily.builder().setCoat(BrushCoat(tip, texturedPaint(CharcoalGrain, size = 2f))).setDeveloperComment("pensel:sketch").build()
     }
 
     private fun texturedPaint(textureId: String, size: Float) = BrushPaint(
