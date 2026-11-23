@@ -288,8 +288,8 @@ fun ExpandingToolButton(
         AnimatedVisibility(visible = !open, enter = fadeIn(fade), exit = fadeOut(fade)) {
             Surface(
                 shape = shape,
-                color = if (showOwnSelection) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
-                contentColor = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                color = if (showOwnSelection) MaterialTheme.colorScheme.primary else Color.Transparent,
+                contentColor = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = with(host.sharedScope) {
                     Modifier
                         .size(Targets.tool)
