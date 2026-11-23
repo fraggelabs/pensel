@@ -198,14 +198,17 @@ fun WithTooltip(label: String, content: @Composable () -> Unit) {
     )
 }
 
-/** Width-based layout classes (window size, not device type – works for split screen and resizable windows). */
+/**
+ * Layout classes from the window size, not the device type (works for split screen and resizable windows). A window
+ * that is wide but short (a phone in landscape) is Compact too: the vertical tool rail needs about 560 dp of height.
+ */
 enum class LayoutClass { Compact, Medium, Expanded }
 
 @Composable
 fun AdaptiveBox(modifier: Modifier = Modifier, content: @Composable BoxScope.(LayoutClass) -> Unit) {
     BoxWithConstraints(modifier) {
         val layoutClass = when {
-            maxWidth < 600.dp -> LayoutClass.Compact
+            maxWidth < 600.dp || maxHeight < 560.dp -> LayoutClass.Compact
             maxWidth < 840.dp -> LayoutClass.Medium
             else -> LayoutClass.Expanded
         }

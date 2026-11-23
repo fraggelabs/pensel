@@ -4,4 +4,6 @@
     <string name="theme_system">System</string>
     <string name="theme_light">Ljust</string>
     <string name="theme_dark">Mörkt</string>
+
+    <string name="panel_close">Stäng panelen</string>
 </resources>

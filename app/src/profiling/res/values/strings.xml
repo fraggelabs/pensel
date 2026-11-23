@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Only used to generate the baseline profile; separate package, so it never touches real drawings. -->
+    <string name="app_name" translatable="false">Pensel Profil</string>
+</resources>

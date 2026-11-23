@@ -165,7 +165,7 @@ class ProjectStorage(
         // A drawing deleted meanwhile stays deleted: never recreate its folder.
         val row = rows[id] ?: return@enqueue
         val c = changes()
-        documentFile(id).write(c)
+        documentFile(id).write(c, clock())
         if (c.contentChanged) {
             put(row.copy(modifiedAtMillis = clock(), objectCount = c.strokeCount, layerCount = c.layerCount))
             publish()
