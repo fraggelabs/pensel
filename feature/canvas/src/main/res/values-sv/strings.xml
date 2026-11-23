@@ -80,4 +80,31 @@
     <string name="background_dots">Punkter</string>
     <string name="background_grid">Rutnät</string>
     <string name="background_lined">Linjerad</string>
+
+
+    <string name="export_image">Exportera bild…</string>
+    <string name="export_title">Exportera bild</string>
+    <string name="export_area">Område</string>
+    <string name="export_area_visible">Synligt</string>
+    <string name="export_area_selection">Markering</string>
+    <string name="export_area_everything">Allt</string>
+    <string name="export_format">Format</string>
+    <string name="export_size">Storlek</string>
+    <string name="export_transparent">Transparent bakgrund</string>
+    <string name="export_transparent_png_only">Bara PNG</string>
+    <string name="export_pixels">%1$d × %2$d px</string>
+    <string name="export_pixels_downscaled">%1$d × %2$d px – förminskad för att få plats i minnet</string>
+    <string name="export_nothing">Inget att exportera</string>
+    <string name="export_share">Dela</string>
+    <string name="export_save">Spara i Bilder</string>
+    <string name="export_cancel">Avbryt</string>
+
+    <string name="notice_dismiss">Stäng</string>
+    <string name="notice_restored_backup">Ritningsfilen var skadad. Senaste säkerhetskopian öppnades; den skadade filen sparades undan.</string>
+    <string name="notice_unreadable">Ritningsfilen gick inte att läsa. Den sparades undan och ritningen börjar tom.</string>
+    <string name="notice_strokes_skipped">Några skadade streck gick inte att öppna och utelämnades.</string>
+    <string name="notice_save_failed">Kunde inte spara. Pensel försöker igen vid nästa ändring.</string>
+    <string name="notice_exported">Sparad i Bilder/Pensel</string>
+    <string name="notice_export_downscaled">Sparad i Bilder/Pensel, mindre än vald storlek för att få plats i minnet</string>
+    <string name="notice_export_failed">Exporten misslyckades</string>
 </resources>

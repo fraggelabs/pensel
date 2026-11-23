@@ -12,6 +12,7 @@ import app.pensel.core.model.BrushSpec
 import app.pensel.core.model.PolygonMask
 import app.pensel.core.model.Affine2D
 import app.pensel.core.model.LayerId
+import app.pensel.core.model.LayerRecord
 
 /**
  * One vector stroke. Ink geometry is in *local* float coordinates; [originX]/[originY] place it in the
@@ -96,6 +97,9 @@ class StrokeObject(
     /** Same geometry, new look (colour, width, brush). Same id. */
     fun restyled(stroke: Stroke, spec: BrushSpec) = StrokeObject(id, originX, originY, stroke, spec, layer, transform, pointCache)
 
+    /** The same stroke on another layer. */
+    fun movedTo(layer: LayerId) = StrokeObject(id, originX, originY, stroke, spec, layer, transform, pointCache)
+
     /** A copy with a new identity, shifted by ([dx], [dy]) world units. */
     fun duplicate(newId: Long, dx: Double, dy: Double) = StrokeObject(newId, originX + dx, originY + dy, stroke, spec, layer, transform, pointCache)
 }
@@ -170,6 +174,25 @@ class SketchDocument {
     private var nextBatch = 1L
     private var nextLayerNumber = 1
 
+    // Change tracking for incremental autosave: the latest state of every stroke touched since the last save
+    // (null = removed), and whether anything about the layers changed.
+    private val changedStrokes = HashMap<Long, StrokeObject?>()
+    private var layersChanged = false
+    private var everythingChanged = false
+
+    /** Called after every change (on the main thread). The autosave listens here. */
+    var onChange: () -> Unit = {}
+
+    private fun strokeChanged(obj: StrokeObject, present: Boolean) {
+        changedStrokes[obj.id] = if (present) obj else null
+        onChange()
+    }
+
+    private fun layersChanged() {
+        layersChanged = true
+        onChange()
+    }
+
     /** Layers, bottom to top. */
     val layers: List<Layer> get() = layerList
     val strokeCount get() = order.size
@@ -206,12 +229,14 @@ class SketchDocument {
         insertSorted(batch.strokes, obj)
         batch.include(obj)
         batch.dirty = true
+        strokeChanged(obj, present = true)
     }
 
     fun addAll(objs: List<StrokeObject>) = objs.forEach(::add)
 
     fun remove(obj: StrokeObject) {
         removeSorted(order, obj)
+        strokeChanged(obj, present = false)
         val layer = layer(obj.layer) ?: return
         val batches = layer.batches
         if (batches.isEmpty()) return
@@ -260,6 +285,8 @@ class SketchDocument {
         layerList.add(index.coerceIn(0, layerList.size), layer)
         for (b in layer.batches) for (s in b.strokes) insertSorted(order, s)
         for (b in layer.batches) b.dirty = true
+        for (b in layer.batches) for (s in b.strokes) changedStrokes[s.id] = s
+        layersChanged()
     }
 
     /** Takes [layer] (with its strokes) out of the document; returns its index so undo can put it back. */
@@ -267,17 +294,20 @@ class SketchDocument {
         val index = layerList.indexOf(layer)
         if (index < 0) return -1
         layerList.removeAt(index)
-        for (b in layer.batches) { for (s in b.strokes) removeSorted(order, s); b.release() }
+        for (b in layer.batches) { for (s in b.strokes) { removeSorted(order, s); changedStrokes[s.id] = null }; b.release() }
+        layersChanged()
         return index
     }
 
     fun moveLayer(layer: Layer, toIndex: Int) {
         if (!layerList.remove(layer)) return
         layerList.add(toIndex.coerceIn(0, layerList.size), layer)
+        layersChanged()
     }
 
     fun setLayerProps(layer: Layer, name: String?, visible: Boolean, opacity: Float) {
         layer.name = name; layer.visible = visible; layer.opacity = opacity.coerceIn(0f, 1f)
+        layersChanged()
     }
 
     // -------------------------------------------------------------------------------------------- queries
@@ -301,10 +331,17 @@ class SketchDocument {
         return true
     }
 
+    /** Frees the cached recordings (the session is being dropped; its content is saved). */
+    fun releaseRenderNodes() {
+        for (layer in layerList) for (b in layer.batches) { b.release(); b.dirty = true }
+    }
+
     /** Removes every stroke (the layers stay). */
     fun clear() {
         for (layer in layerList) { layer.batches.forEach { it.release() }; layer.batches.clear() }
+        for (s in order) changedStrokes[s.id] = null
         order.clear()
+        onChange()
     }
 
     /** Calls [block] for every batch of a visible layer whose content overlaps the world rectangle. */
@@ -375,6 +412,68 @@ class SketchDocument {
             }
         }
         return result
+    }
+
+    // ------------------------------------------------------------------------------------------- persistence
+
+    /** Strokes and layers changed since the last [takeChanges], for an incremental save. */
+    class Changes(
+        val upserts: List<StrokeObject>,
+        val deletedIds: List<Long>,
+        /** All layers (bottom to top) if any layer changed, else null. */
+        val layers: List<LayerRecord>?,
+        /** [upserts] holds every stroke and replaces what is stored (after a failed save). */
+        val fullRewrite: Boolean,
+        val strokeCount: Int,
+        val layerCount: Int,
+    )
+
+    /** Hands over and forgets the changes since the last call. Main thread. */
+    fun takeChanges(): Changes {
+        val full = everythingChanged
+        val changes = Changes(
+            upserts = if (full) order.toList() else changedStrokes.values.filterNotNull(),
+            deletedIds = if (full) emptyList() else changedStrokes.entries.filter { it.value == null }.map { it.key },
+            layers = if (full || layersChanged) layerRecords() else null,
+            fullRewrite = full,
+            strokeCount = order.size,
+            layerCount = layerList.size,
+        )
+        changedStrokes.clear(); layersChanged = false; everythingChanged = false
+        return changes
+    }
+
+    /** The next [takeChanges] rewrites the whole drawing (used after a save failed, so nothing is lost). */
+    fun markAllChanged() {
+        everythingChanged = true
+        onChange()
+    }
+
+    fun layerRecords(): List<LayerRecord> = layerList.map { LayerRecord(it.id, it.number, it.name, it.visible, it.opacity) }
+
+    /**
+     * Replaces the whole content with a loaded drawing. Strokes whose layer is missing go to the top layer. Without
+     * stored layers (a new drawing) the default layer stays. Nothing counts as changed afterwards, except repairs.
+     */
+    fun restore(layers: List<LayerRecord>, strokes: List<StrokeObject>) {
+        for (layer in layerList) layer.batches.forEach { it.release() }
+        layerList.clear(); order.clear()
+        nextId = 1L
+        if (layers.isEmpty()) {
+            nextLayerNumber = 1
+            layerList += newLayer()
+        } else {
+            for (r in layers) layerList += Layer(r.id, r.number).also { it.name = r.name; it.visible = r.visible; it.opacity = r.opacity.coerceIn(0f, 1f) }
+            nextLayerNumber = layers.maxOf { it.number } + 1
+        }
+        val top = layerList.last().id
+        var repaired = false
+        for (s in strokes) {
+            if (layer(s.layer) != null) add(s) else { add(s.movedTo(top)); repaired = true }
+        }
+        changedStrokes.clear()
+        layersChanged = layers.isEmpty()
+        everythingChanged = repaired
     }
 
     companion object {

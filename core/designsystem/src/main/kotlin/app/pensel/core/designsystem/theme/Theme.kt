@@ -2,7 +2,12 @@
 
 package app.pensel.core.designsystem.theme
 
+import android.app.Activity
 import android.os.Build
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
 import android.provider.Settings
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -18,6 +23,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 
 enum class ThemeMode { System, Light, Dark }
+
+/** The theme the user chose and how to change it, for theme pickers anywhere in the app. */
+class ThemeChoice(val mode: ThemeMode, val onChange: (ThemeMode) -> Unit)
+
+val LocalThemeChoice = compositionLocalOf { ThemeChoice(ThemeMode.System) {} }
 
 /**
  * App theme. Only affects UI chrome – artwork colours live in the document model ([app.pensel.core.model.ArtColor])
@@ -40,6 +50,19 @@ fun PenselTheme(
             if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         dark -> PenselDarkColors
         else -> PenselLightColors
+    }
+    // System bar icons follow the app's theme, not the system's (they differ when the user picks one).
+    val view = LocalView.current
+    if (!view.isInEditMode) {
+        DisposableEffect(view, dark) {
+            (view.context as? Activity)?.window?.let { window ->
+                WindowCompat.getInsetsController(window, view).apply {
+                    isAppearanceLightStatusBars = !dark
+                    isAppearanceLightNavigationBars = !dark
+                }
+            }
+            onDispose {}
+        }
     }
     val reducedMotion = remember(context) {
         Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f

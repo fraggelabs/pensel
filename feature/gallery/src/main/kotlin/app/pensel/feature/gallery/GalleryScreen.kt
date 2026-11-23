@@ -2,7 +2,18 @@
 
 package app.pensel.feature.gallery
 
+import android.graphics.BitmapFactory
 import android.text.format.DateUtils
+import androidx.compose.foundation.Image
+import androidx.compose.material.icons.automirrored.rounded.Sort
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import app.pensel.core.model.ProjectSort
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -74,12 +85,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.pensel.core.designsystem.icon.PenselIcons
+import app.pensel.core.designsystem.component.ThemeMenuButton
+import app.pensel.core.designsystem.component.SelectionColors
 import app.pensel.core.designsystem.theme.Radii
 import app.pensel.core.designsystem.theme.Spacing
 import app.pensel.core.model.ProjectId
 import app.pensel.core.model.ProjectSummary
 
-/** Paper tone used for thumbnails until real thumbnails exist (phase 6). Artwork colour, not a theme colour. */
+/** Paper tone behind thumbnails and empty drawings. Artwork colour, not a theme colour. */
 private val ThumbnailPaper = Color(0xFFFBF8F3)
 
 @Composable
@@ -96,6 +109,7 @@ fun GalleryRoute(viewModel: GalleryViewModel, onOpenProject: (ProjectId) -> Unit
         onDelete = viewModel::requestDelete,
         onUndoDelete = viewModel::undoDelete,
         onCommitDelete = viewModel::commitDelete,
+        onSort = viewModel::setSort,
     )
 }
 
@@ -109,6 +123,7 @@ fun GalleryScreen(
     onDelete: (ProjectSummary) -> Unit,
     onUndoDelete: () -> Unit,
     onCommitDelete: () -> Unit,
+    onSort: (ProjectSort) -> Unit,
 ) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val snackbar = remember { SnackbarHostState() }
@@ -140,6 +155,10 @@ fun GalleryScreen(
                         }
                     }
                 },
+                actions = {
+                    if (state.projects.size > 1) SortButton(state.sort, onSort)
+                    ThemeMenuButton()
+                },
                 scrollBehavior = scrollBehavior,
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
             )
@@ -151,6 +170,9 @@ fun GalleryScreen(
                     icon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
                     text = { Text(stringResource(R.string.gallery_new_drawing)) },
                     shape = RoundedCornerShape(Radii.l),
+                    // The app's one accent (the same as selections and "Start drawing"), not M3's tonal default.
+                    containerColor = SelectionColors.container,
+                    contentColor = SelectionColors.content,
                 )
             }
         },
@@ -225,7 +247,12 @@ private fun ProjectCard(
                 .combinedClickable(onClick = onOpen, onLongClick = { menuOpen = true }, onClickLabel = stringResource(R.string.gallery_open))
                 .semantics { contentDescription = "${project.name}, $edited" },
         ) {
-            DotPaper(Modifier.fillMaxSize())
+            val thumbnail = rememberThumbnail(project.thumbnailPath, project.thumbnailVersion)
+            if (thumbnail != null) {
+                Image(thumbnail, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            } else {
+                DotPaper(Modifier.fillMaxSize())
+            }
         }
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = Spacing.xs, top = Spacing.s)) {
             Column(Modifier.weight(1f)) {
@@ -262,6 +289,45 @@ private fun ProjectCard(
         }
     }
 }
+
+/** The drawing's thumbnail, decoded off the main thread; reloaded when [version] changes. Null while loading or absent. */
+@Composable
+private fun rememberThumbnail(path: String?, version: Long): ImageBitmap? {
+    val image by produceState<ImageBitmap?>(null, path, version) {
+        value = if (path == null) null else withContext(Dispatchers.IO) {
+            runCatching { BitmapFactory.decodeFile(path)?.asImageBitmap() }.getOrNull()
+        }
+    }
+    return image
+}
+
+@Composable
+private fun SortButton(sort: ProjectSort, onSort: (ProjectSort) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { open = true }) {
+            Icon(Icons.AutoMirrored.Rounded.Sort, contentDescription = stringResource(R.string.gallery_sort))
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }, shape = RoundedCornerShape(Radii.m)) {
+            ProjectSort.entries.forEach { option ->
+                DropdownMenuItem(
+                    text = { Text(option.label()) },
+                    trailingIcon = { if (option == sort) Icon(Icons.Rounded.Check, contentDescription = null) },
+                    onClick = { open = false; onSort(option) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProjectSort.label(): String = stringResource(
+    when (this) {
+        ProjectSort.Modified -> R.string.gallery_sort_modified
+        ProjectSort.Created -> R.string.gallery_sort_created
+        ProjectSort.Name -> R.string.gallery_sort_name
+    },
+)
 
 @Composable
 private fun DotPaper(modifier: Modifier) {

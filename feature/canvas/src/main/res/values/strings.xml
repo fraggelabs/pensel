@@ -80,4 +80,31 @@
     <string name="background_dots">Dots</string>
     <string name="background_grid">Grid</string>
     <string name="background_lined">Lined</string>
+
+
+    <string name="export_image">Export image…</string>
+    <string name="export_title">Export image</string>
+    <string name="export_area">Area</string>
+    <string name="export_area_visible">Visible</string>
+    <string name="export_area_selection">Selection</string>
+    <string name="export_area_everything">Everything</string>
+    <string name="export_format">Format</string>
+    <string name="export_size">Size</string>
+    <string name="export_transparent">Transparent background</string>
+    <string name="export_transparent_png_only">PNG only</string>
+    <string name="export_pixels">%1$d × %2$d px</string>
+    <string name="export_pixels_downscaled">%1$d × %2$d px – reduced to fit in memory</string>
+    <string name="export_nothing">Nothing to export</string>
+    <string name="export_share">Share</string>
+    <string name="export_save">Save to Pictures</string>
+    <string name="export_cancel">Cancel</string>
+
+    <string name="notice_dismiss">Dismiss</string>
+    <string name="notice_restored_backup">The drawing file was damaged. The last backup was opened; the damaged file was kept.</string>
+    <string name="notice_unreadable">The drawing file could not be read. It was kept, and the drawing starts empty.</string>
+    <string name="notice_strokes_skipped">Some damaged strokes could not be opened and were left out.</string>
+    <string name="notice_save_failed">Could not save. Pensel will try again with the next change.</string>
+    <string name="notice_exported">Saved to Pictures/Pensel</string>
+    <string name="notice_export_downscaled">Saved to Pictures/Pensel, smaller than chosen to fit in memory</string>
+    <string name="notice_export_failed">Export failed</string>
 </resources>

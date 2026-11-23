@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.IosShare
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Visibility
@@ -63,6 +64,7 @@ import androidx.compose.ui.unit.dp
 import app.pensel.core.designsystem.component.ToolToggle
 import app.pensel.core.designsystem.component.SelectionColors
 import app.pensel.core.designsystem.component.ChoiceGroup
+import app.pensel.core.designsystem.component.ThemeChoiceGroup
 import app.pensel.core.designsystem.theme.Radii
 import app.pensel.core.designsystem.theme.Spacing
 import app.pensel.core.model.ArtColor
@@ -111,7 +113,7 @@ private fun PanelTitle(text: String) {
 }
 
 @Composable
-private fun SectionLabel(text: String, value: String? = null) {
+internal fun SectionLabel(text: String, value: String? = null) {
     Row(Modifier.fillMaxWidth().padding(top = Spacing.s), verticalAlignment = Alignment.CenterVertically) {
         Text(text, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
         if (value != null) Text(value, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -244,7 +246,7 @@ internal fun ColorPanel(
 ) {
     Column(Modifier.padding(PanelPadding).verticalScroll(rememberScrollState())) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Surface(shape = CircleShape, color = current.toComposeColor(), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), modifier = Modifier.size(40.dp)) {}
+            ColorDot(current, 40.dp)
             Spacer(Modifier.width(Spacing.m))
             Column(Modifier.weight(1f)) {
                 Text(stringResource(R.string.color_title), style = MaterialTheme.typography.titleMedium)
@@ -308,7 +310,7 @@ private fun Swatch(color: ArtColor, selected: Boolean, onClick: () -> Unit) {
         onClick = onClick,
         shape = RoundedCornerShape(corner),
         color = c,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        border = swatchBorder(c),
         modifier = Modifier
             .size(SwatchSize)
             .semantics {
@@ -460,8 +462,11 @@ internal fun MorePanel(
     onSideButton: (SideButtonAction) -> Unit,
     fingerDraws: Boolean,
     onFingerDraws: (Boolean) -> Unit,
+    onExport: () -> Unit,
 ) {
     Column(Modifier.padding(PanelPadding).verticalScroll(rememberScrollState())) {
+        MenuRow(Icons.Rounded.IosShare, stringResource(R.string.export_image), onExport)
+        HorizontalDivider(Modifier.padding(vertical = Spacing.m))
         SectionLabel(stringResource(R.string.more_view))
         Spacer(Modifier.height(Spacing.xs))
         MenuRow(Icons.Rounded.FitScreen, stringResource(R.string.view_fit), onFit)
@@ -501,6 +506,10 @@ internal fun MorePanel(
             onSelect = onHandedness,
             label = { option -> stringResource(if (option == Handedness.Right) R.string.more_right_handed else R.string.more_left_handed) },
         )
+        // App theme (chrome only; the paper and artwork never change with it).
+        SectionLabel(stringResource(app.pensel.core.designsystem.R.string.theme_title))
+        Spacer(Modifier.height(Spacing.s))
+        ThemeChoiceGroup()
         HorizontalDivider(Modifier.padding(vertical = Spacing.m))
         MenuRow(Icons.Rounded.VisibilityOff, stringResource(R.string.more_hide_ui), onHideChrome)
     }

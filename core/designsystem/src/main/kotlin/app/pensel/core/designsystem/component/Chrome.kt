@@ -125,8 +125,9 @@ fun ToolToggle(
         animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
         label = "toolContainer",
     )
+    val highlighted = carriesIndicator(indicatorKey, selected)
     val content by animateColorAsState(
-        targetValue = if (selected) SelectionColors.content else MaterialTheme.colorScheme.onSurfaceVariant,
+        targetValue = if (highlighted) SelectionColors.content else MaterialTheme.colorScheme.onSurfaceVariant,
         animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
         label = "toolContent",
     )

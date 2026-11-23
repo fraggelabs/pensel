@@ -308,7 +308,7 @@ fun ExpandingToolButton(
             Surface(
                 shape = shape,
                 color = if (showOwnSelection) SelectionColors.container else Color.Transparent,
-                contentColor = if (selected) SelectionColors.content else MaterialTheme.colorScheme.onSurfaceVariant,
+                contentColor = if (carriesIndicator(indicatorKey ?: key, selected)) SelectionColors.content else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = with(host.sharedScope) {
                     Modifier
                         .size(Targets.tool)

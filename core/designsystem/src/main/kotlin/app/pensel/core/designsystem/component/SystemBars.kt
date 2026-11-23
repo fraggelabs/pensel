@@ -2,6 +2,7 @@ package app.pensel.core.designsystem.component
 
 import android.app.Activity
 import android.content.ContextWrapper
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.platform.LocalView
@@ -16,7 +17,9 @@ import androidx.core.view.WindowCompat
 fun DarkSystemBarIcons(enabled: Boolean = true) {
     val view = LocalView.current
     if (view.isInEditMode) return
-    DisposableEffect(view, enabled) {
+    // Keyed on the theme too: when it changes, the theme sets the icons first and this effect wins again after.
+    val scheme = MaterialTheme.colorScheme.surface
+    DisposableEffect(view, enabled, scheme) {
         val window = view.context.findActivity()?.window ?: return@DisposableEffect onDispose {}
         val controller = WindowCompat.getInsetsController(window, view)
         val previousStatus = controller.isAppearanceLightStatusBars

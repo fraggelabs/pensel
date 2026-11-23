@@ -844,6 +844,9 @@ class SketchView(context: Context, private val session: SketchSession) : FrameLa
         if (!layer.visible) history.execute(LayerProps(document, layer, props(layer), props(layer).copy(visible = true)))
     }
 
+    /** The selected strokes (empty when nothing is selected). */
+    fun selectedStrokes(): List<StrokeObject> = dry.selection
+
     fun clearSelection() { if (dry.selection.isNotEmpty() && mode != Mode.Transforming) setSelection(emptyList()) }
 
     /** Pending eyedropper: called once with the colour (opaque ARGB) of the stroke tapped next, or null for none. */

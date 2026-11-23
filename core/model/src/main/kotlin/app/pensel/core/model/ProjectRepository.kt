@@ -18,7 +18,7 @@ interface ProjectRepository {
 }
 
 /**
- * Session-only implementation used until the persistent store lands (phase 6).
+ * In-memory implementation: a fake for tests (the app uses the file-backed store in :core:storage).
  * Fully functional, but nothing survives process death.
  */
 class InMemoryProjectRepository(

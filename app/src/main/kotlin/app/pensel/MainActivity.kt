@@ -7,6 +7,12 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.CompositionLocalProvider
 import app.pensel.core.designsystem.theme.PenselTheme
 import app.pensel.feature.canvas.ui.LocalCanvasDevTools
+import app.pensel.core.model.ProjectId
+import kotlinx.coroutines.runBlocking
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import app.pensel.core.designsystem.theme.LocalThemeChoice
+import app.pensel.core.designsystem.theme.ThemeChoice
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -18,10 +24,22 @@ class MainActivity : ComponentActivity() {
         }
         preferHighestRefreshRate()
         val container = (application as PenselApplication).container
+        // Before the first frame (a few ms): the chosen theme, so the app never flashes in the wrong one, and on a
+        // cold start the drawing that was open when the app last stopped (crash, or killed in the background).
+        // A restored activity already has its back stack.
+        val reopen = runBlocking {
+            container.loadTheme()
+            if (savedInstanceState != null) null
+            else container.settings.get(AppContainer.KeyOpenProject)?.takeIf { container.storage.get(ProjectId(it)) != null }
+        }
         setContent {
-            PenselTheme {
-                CompositionLocalProvider(LocalCanvasDevTools provides (BuildConfig.BUILD_TYPE != "release")) {
-                    PenselNavigation(container)
+            val theme by container.theme.collectAsState()
+            PenselTheme(mode = theme) {
+                CompositionLocalProvider(
+                    LocalCanvasDevTools provides (BuildConfig.BUILD_TYPE != "release"),
+                    LocalThemeChoice provides ThemeChoice(theme, container::setTheme),
+                ) {
+                    PenselNavigation(container, reopen)
                 }
             }
         }

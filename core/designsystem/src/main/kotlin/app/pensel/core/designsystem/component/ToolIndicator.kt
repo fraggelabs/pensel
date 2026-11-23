@@ -5,6 +5,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -42,6 +43,8 @@ internal class ToolIndicatorState {
     var outerCorner: Dp = Radii.xxl - Spacing.s
     /** Items whose shape depends on their place in the group; re-run when the group or the item moves. */
     val shapeListeners = HashMap<Any, () -> Unit>()
+    /** The item the indicator sits on now (the open panel's button, else the selected tool), or null. */
+    var activeKey: Any? by mutableStateOf(null)
 }
 
 /**
@@ -71,6 +74,17 @@ internal val isInsideToolIndicatorHost: Boolean
     @Composable get() = LocalToolIndicator.current != null
 
 /**
+ * Whether the group's indicator sits on [key] right now, i.e. whether the item should use the selection content
+ * colour. A selected tool whose indicator an open panel's button borrowed is not highlighted (on a light bar its
+ * white icon would vanish). Outside a group this is just [selected].
+ */
+@Composable
+internal fun carriesIndicator(key: Any, selected: Boolean): Boolean {
+    val state = LocalToolIndicator.current ?: return selected
+    return state.activeKey == key
+}
+
+/**
  * Draws ONE selection indicator behind a group of tools and springs it from the previous tool to the new one.
  * Compared with every button fading its own background, this reads as a single object travelling – no flicker.
  *
@@ -91,6 +105,8 @@ fun ToolIndicatorHost(
 ) {
     val state = remember { ToolIndicatorState() }
     val host = state.host
+    val activeKey = if (selectedKey != null && state.targets[selectedKey] != null) selectedKey else fallbackKey?.takeIf { state.targets[it] != null }
+    SideEffect { state.activeKey = activeKey }
     val targetCoords = selectedKey?.let { state.targets[it] } ?: fallbackKey?.let { state.targets[it] }
     val target: Rect? = if (host != null && targetCoords != null && host.isAttached && targetCoords.isAttached) {
         host.localBoundingBoxOf(targetCoords)
