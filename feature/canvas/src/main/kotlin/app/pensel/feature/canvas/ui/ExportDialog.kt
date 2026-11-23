@@ -1,6 +1,11 @@
 package app.pensel.feature.canvas.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Surface
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -62,23 +67,42 @@ internal fun ExportDialog(
                 SectionLabel(stringResource(R.string.export_size))
                 Spacer(Modifier.height(Spacing.s))
                 ChoiceGroup(ExportOptions.Scales, options.scale, { onOptions(options.copy(scale = it)) }, label = { "$it×" })
-                Spacer(Modifier.height(Spacing.m))
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                    Column(Modifier.weight(1f)) {
-                        Text(stringResource(R.string.export_transparent), style = MaterialTheme.typography.bodyLarge)
-                        if (options.format == ExportFormat.Jpeg) {
-                            Text(
-                                stringResource(R.string.export_transparent_png_only),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                Spacer(Modifier.height(Spacing.l))
+                // The same rounded track as the choice groups above, so label and switch read as one control.
+                val pngOnly = options.format == ExportFormat.Png
+                Surface(
+                    shape = RoundedCornerShape(26.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .toggleable(
+                                value = options.usesTransparency,
+                                enabled = pngOnly,
+                                role = Role.Switch,
+                                onValueChange = { onOptions(options.copy(transparent = it)) },
                             )
+                            .heightIn(min = 52.dp)
+                            .padding(start = Spacing.l, end = Spacing.xs, top = Spacing.xs, bottom = Spacing.xs),
+                    ) {
+                        Column(Modifier.weight(1f).padding(end = Spacing.m)) {
+                            Text(
+                                stringResource(R.string.export_transparent),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = if (pngOnly) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            if (!pngOnly) {
+                                Text(
+                                    stringResource(R.string.export_transparent_png_only),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                         }
+                        Switch(checked = options.usesTransparency, onCheckedChange = null, enabled = pngOnly)
                     }
-                    Switch(
-                        checked = options.usesTransparency,
-                        onCheckedChange = { onOptions(options.copy(transparent = it)) },
-                        enabled = options.format == ExportFormat.Png,
-                    )
                 }
                 Spacer(Modifier.height(Spacing.m))
                 Text(
