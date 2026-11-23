@@ -18,9 +18,8 @@ import app.pensel.core.model.ArtColor
 import kotlin.math.abs
 
 /**
- * The current drawing colour as a "colour well": a ring in the chrome's text colour, a small gap, then the colour.
- * The ring always stands out from the toolbar, so the well reads as one even for black on a dark bar or white on a
- * light one; the gap keeps the ring from tinting how the colour looks.
+ * The current drawing colour as a plain circle. Its edge comes from [swatchBorder]: barely there for most colours,
+ * clearly visible when the colour would blend into the toolbar (black on a dark bar, white on a light one).
  */
 @Composable
 internal fun ColorDot(color: ArtColor, size: Dp, modifier: Modifier = Modifier) {
@@ -28,10 +27,8 @@ internal fun ColorDot(color: ArtColor, size: Dp, modifier: Modifier = Modifier) 
     Box(
         modifier
             .size(size)
-            .border(2.dp, MaterialTheme.colorScheme.onSurfaceVariant, CircleShape)
-            .padding(4.dp)
             .background(c, CircleShape)
-            .border(swatchBorder(c), CircleShape),
+            .border(swatchBorder(c, width = 1.5.dp), CircleShape),
     )
 }
 
