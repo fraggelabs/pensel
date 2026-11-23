@@ -20,6 +20,11 @@
 
     <string name="tool_eraser">Eraser</string>
     <string name="tool_lasso">Select</string>
+    <string name="tool_with_settings">%s. Tap again or long-press for settings</string>
+    <string name="eraser_hint">Hold the S Pen button to erase with any tool.</string>
+    <string name="lasso_mode">Select strokes that are</string>
+    <string name="lasso_partly">Mostly inside</string>
+    <string name="lasso_fully">Fully inside</string>
 
     <string name="color_title">Colour</string>
     <string name="color_button">Colour %s</string>

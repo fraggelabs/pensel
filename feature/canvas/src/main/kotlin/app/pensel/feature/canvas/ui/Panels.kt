@@ -50,6 +50,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -65,6 +67,9 @@ import app.pensel.core.model.BrushKind
 import app.pensel.core.model.BrushSettings
 import app.pensel.core.model.CanvasBackground
 import app.pensel.core.model.Handedness
+import app.pensel.core.model.LassoMode
+import app.pensel.core.model.ToolSettings
+import app.pensel.core.model.supportsPressure
 import app.pensel.feature.canvas.LayerUi
 import app.pensel.feature.canvas.R
 import kotlin.math.PI
@@ -122,9 +127,11 @@ internal fun BrushPanel(
         Slider(value = settings.opacity, valueRange = 0.05f..1f, onValueChange = { v -> onChange { it.copy(opacity = v) } })
         SectionLabel(stringResource(R.string.brush_smoothing), "${(settings.smoothing * 100).toInt()} %")
         Slider(value = settings.smoothing, onValueChange = { v -> onChange { it.copy(smoothing = v) } })
-        Row(Modifier.fillMaxWidth().padding(top = Spacing.s), verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.brush_pressure), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-            Switch(checked = settings.pressureEnabled, onCheckedChange = { on -> onChange { it.copy(pressureEnabled = on) } })
+        if (kind.supportsPressure) {
+            Row(Modifier.fillMaxWidth().padding(top = Spacing.s), verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.brush_pressure), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                Switch(checked = settings.pressureEnabled, onCheckedChange = { on -> onChange { it.copy(pressureEnabled = on) } })
+            }
         }
     }
 }
@@ -136,12 +143,20 @@ internal fun BrushPanel(
 @Composable
 private fun BrushPreview(kind: BrushKind, settings: BrushSettings, color: ArtColor) {
     Surface(shape = RoundedCornerShape(Radii.m), color = PaperColor, modifier = Modifier.fillMaxWidth().height(72.dp)) {
-        Canvas(Modifier.fillMaxWidth().height(72.dp).semantics { contentDescription = "" }) {
+        // Segments are drawn opaque into an offscreen layer and the opacity is applied once, so overlapping
+        // segment ends do not show up as darker stripes (like Ink, a stroke never darkens itself).
+        Canvas(
+            Modifier
+                .fillMaxWidth()
+                .height(72.dp)
+                .graphicsLayer { alpha = settings.opacity; compositingStrategy = CompositingStrategy.Offscreen }
+                .semantics { contentDescription = "" },
+        ) {
             val segments = 48
             val inset = 20.dp.toPx()
             val w = size.width - inset * 2
             val baseWidth = (settings.size * density * 0.6f).coerceIn(0.75f, size.height * 0.6f)
-            val c = color.toComposeColor(settings.opacity)
+            val c = color.toComposeColor()
             val cap = if (kind == BrushKind.Marker) StrokeCap.Square else StrokeCap.Round
             var prev = Offset(inset, size.height / 2)
             for (i in 1..segments) {
@@ -150,6 +165,57 @@ private fun BrushPreview(kind: BrushKind, settings: BrushSettings, color: ArtCol
                 val pressure = if (settings.pressureEnabled) 0.35f + 0.65f * sin(t * PI).toFloat() else 1f
                 drawLine(c, prev, p, strokeWidth = baseWidth * pressure, cap = cap)
                 prev = p
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- Eraser and lasso
+
+@Composable
+internal fun EraserPanel(settings: ToolSettings, onChange: ((ToolSettings) -> ToolSettings) -> Unit) {
+    Column(Modifier.padding(PanelPadding)) {
+        PanelTitle(stringResource(R.string.tool_eraser))
+        // Preview: the eraser's footprint at its real on-screen size.
+        Box(Modifier.fillMaxWidth().height(72.dp), contentAlignment = Alignment.Center) {
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline),
+                modifier = Modifier.size(settings.eraserSize.coerceAtMost(68f).dp),
+            ) {}
+        }
+        val range = ToolSettings.EraserSizeRange
+        SectionLabel(stringResource(R.string.brush_size), "%.0f".format(settings.eraserSize))
+        Slider(
+            value = settings.eraserSize,
+            valueRange = range,
+            onValueChange = { v -> onChange { it.copy(eraserSize = v) } },
+        )
+        Text(
+            stringResource(R.string.eraser_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = Spacing.s),
+        )
+    }
+}
+
+@Composable
+internal fun LassoPanel(settings: ToolSettings, onChange: ((ToolSettings) -> ToolSettings) -> Unit) {
+    Column(Modifier.padding(PanelPadding)) {
+        PanelTitle(stringResource(R.string.tool_lasso))
+        SectionLabel(stringResource(R.string.lasso_mode))
+        Spacer(Modifier.height(Spacing.s))
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            val options = LassoMode.entries
+            options.forEachIndexed { i, option ->
+                SegmentedButton(
+                    selected = option == settings.lassoMode,
+                    onClick = { onChange { it.copy(lassoMode = option) } },
+                    shape = SegmentedButtonDefaults.itemShape(i, options.size),
+                    label = { Text(stringResource(if (option == LassoMode.Partly) R.string.lasso_partly else R.string.lasso_fully), maxLines = 1) },
+                )
             }
         }
     }

@@ -8,6 +8,7 @@ import androidx.ink.geometry.ImmutableVec
 import androidx.ink.geometry.Intersection.intersects
 import androidx.ink.strokes.Stroke
 import androidx.ink.strokes.StrokeInput
+import app.pensel.core.model.BrushSpec
 import app.pensel.core.model.PolygonMask
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -15,13 +16,15 @@ import kotlin.math.max
 
 /**
  * One vector stroke. Ink geometry is in *local* float coordinates; [originX]/[originY] place it in the
- * double-precision world (floating origin).
+ * double-precision world (floating origin). [id] is also the stacking order: higher ids are drawn on top.
+ * [spec] describes the brush so the look can be regenerated from the raw input.
  */
 class StrokeObject(
     val id: Long,
     val originX: Double,
     val originY: Double,
     val stroke: Stroke,
+    val spec: BrushSpec,
 ) {
     // World-space bounds (doubles), cached for culling, spatial lookup and hit pre-filtering.
     val minX: Double
@@ -101,26 +104,51 @@ class SketchDocument {
 
     fun newId() = nextId++
 
+    /** All strokes, bottom to top. */
+    val strokes: List<StrokeObject> get() = order
+
+    /**
+     * Adds [obj] at its place in the stacking order (by id), so a stroke restored by undo goes back under the
+     * strokes drawn after it.
+     */
     fun add(obj: StrokeObject) {
-        order += obj
+        insertSorted(order, obj)
         val chunk = chunkFor(obj.centerX, obj.centerY)
-        chunk.strokes += obj
+        insertSorted(chunk.strokes, obj)
         chunk.include(obj)
         chunk.dirty = true
         maxExtent = max(maxExtent, max(obj.maxX - obj.minX, obj.maxY - obj.minY))
+        if (obj.id >= nextId) nextId = obj.id + 1
     }
 
     fun addAll(objs: List<StrokeObject>) = objs.forEach(::add)
 
     fun remove(obj: StrokeObject) {
-        order.remove(obj)
+        removeSorted(order, obj)
         val chunk = chunks[key(cellOf(obj.centerX), cellOf(obj.centerY))] ?: return
-        chunk.strokes.remove(obj)
+        removeSorted(chunk.strokes, obj)
         chunk.recomputeBounds()
         chunk.dirty = true
     }
 
-    fun removeLast(): StrokeObject? = order.lastOrNull()?.also(::remove)
+    fun removeAll(objs: List<StrokeObject>) = objs.forEach(::remove)
+
+    fun contains(obj: StrokeObject): Boolean = order.binarySearchById(obj.id) >= 0
+
+    private fun insertSorted(list: ArrayList<StrokeObject>, obj: StrokeObject) {
+        // New strokes almost always go on top: check the end first.
+        if (list.isEmpty() || list[list.lastIndex].id < obj.id) { list += obj; return }
+        val i = list.binarySearchById(obj.id)
+        if (i >= 0) return // already present
+        list.add(-i - 1, obj)
+    }
+
+    private fun removeSorted(list: ArrayList<StrokeObject>, obj: StrokeObject) {
+        val i = list.binarySearchById(obj.id)
+        if (i >= 0) list.removeAt(i)
+    }
+
+    private fun List<StrokeObject>.binarySearchById(id: Long): Int = binarySearch { it.id.compareTo(id) }
 
     /**
      * World bounds of all content as minX, minY, maxX, maxY in [out]; false when the document is empty.

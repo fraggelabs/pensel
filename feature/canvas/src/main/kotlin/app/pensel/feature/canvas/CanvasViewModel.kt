@@ -13,6 +13,7 @@ import app.pensel.core.model.LayerId
 import app.pensel.core.model.ProjectId
 import app.pensel.core.model.ProjectRepository
 import app.pensel.core.model.Tool
+import app.pensel.core.model.ToolSettings
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -28,6 +29,7 @@ data class CanvasUiState(
     /** Last brush used, so eraser/lasso can hand back to it. */
     val lastBrush: BrushKind = BrushKind.InkPen,
     val brushSettings: Map<BrushKind, BrushSettings> = BrushKind.entries.associateWith(BrushSettings::defaultFor),
+    val toolSettings: ToolSettings = ToolSettings(),
     val color: ArtColor = ArtColor.DefaultPalette.first(),
     val recentColors: List<ArtColor> = emptyList(),
     val layers: List<LayerUi> = emptyList(),
@@ -41,8 +43,8 @@ data class CanvasUiState(
 }
 
 /**
- * Canvas screen state. Phase 1a: UI state only (tools, brush settings, colours, layer list, chrome).
- * The drawing engine and document model plug in from phase 2/3.
+ * Canvas screen state: tools and their settings, colours, layer list and chrome. The drawing itself lives in the
+ * [sketch] session (document, undo history, camera).
  */
 class CanvasViewModel(
     private val projectId: ProjectId,
@@ -73,6 +75,8 @@ class CanvasViewModel(
     fun updateBrush(kind: BrushKind, transform: (BrushSettings) -> BrushSettings) = state.update {
         it.copy(brushSettings = it.brushSettings + (kind to transform(it.brushSettings.getValue(kind))))
     }
+
+    fun updateTools(transform: (ToolSettings) -> ToolSettings) = state.update { it.copy(toolSettings = transform(it.toolSettings)) }
 
     fun selectColor(color: ArtColor) = state.update {
         it.copy(color = color, recentColors = (listOf(color) + it.recentColors.filterNot { c -> c == color }).take(MaxRecentColors))
