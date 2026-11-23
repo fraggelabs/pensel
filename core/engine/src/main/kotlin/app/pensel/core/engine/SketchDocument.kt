@@ -146,6 +146,14 @@ class Chunk internal constructor(val seq: Long, val originX: Double, val originY
         return w <= SketchDocument.BatchMaxExtent && h <= SketchDocument.BatchMaxExtent
     }
 
+    /** Whether [s] can join this batch without making it larger than [SketchDocument.BatchMaxExtent] (or it is empty). */
+    internal fun fitsSpatially(s: StrokeObject): Boolean {
+        if (strokes.isEmpty()) return true
+        val w = maxOf(maxX, s.maxX) - minOf(minX, s.minX)
+        val h = maxOf(maxY, s.maxY) - minOf(minY, s.minY)
+        return w <= SketchDocument.BatchMaxExtent && h <= SketchDocument.BatchMaxExtent
+    }
+
     fun intersects(x0: Double, y0: Double, x1: Double, y1: Double) =
         strokes.isNotEmpty() && maxX >= x0 && minX <= x1 && maxY >= y0 && minY <= y1
 
@@ -221,17 +229,44 @@ class SketchDocument {
         insertSorted(order, obj)
         ids.observe(obj.id)
         val batches = layer.batches
-        val target = when {
+        val batch = when {
             batches.isEmpty() -> null
             obj.id > batches.last().lastId -> batches.last().takeIf { it.accepts(obj) }
-            // Somewhere in the middle (undo, redo, an edited object): the batch whose range it falls in.
-            else -> batches[batchIndexFor(batches, obj.id)]
-        }
-        val batch = target ?: Chunk(nextBatch++, obj.originX, obj.originY).also { batches += it }
+            // Somewhere in the middle (undo, redo, an edited object): the batch whose range it falls in – unless the
+            // object now lies far from that batch (moved a long way), which would stretch its bounds and spoil culling.
+            else -> {
+                val i = batchIndexFor(batches, obj.id)
+                if (batches[i].fitsSpatially(obj)) batches[i] else splitFor(batches, i, obj)
+            }
+        } ?: Chunk(nextBatch++, obj.originX, obj.originY).also { batches += it }
         insertSorted(batch.strokes, obj)
         batch.include(obj)
         batch.dirty = true
         strokeChanged(obj, present = true)
+    }
+
+    /**
+     * A new batch of its own for [obj], placed so batches stay in id order: before batch [i] when [obj] is below it,
+     * otherwise right after the part of batch [i] below [obj] (the part above moves into a further new batch).
+     */
+    private fun splitFor(batches: ArrayList<Chunk>, i: Int, obj: StrokeObject): Chunk {
+        val own = Chunk(nextBatch++, obj.originX, obj.originY)
+        val b = batches[i]
+        if (obj.id < b.firstId) {
+            batches.add(i, own)
+            return own
+        }
+        val above = b.strokes.filter { it.id > obj.id }
+        if (above.isNotEmpty()) {
+            b.strokes.removeAll(above.toSet())
+            b.recomputeBounds(); b.dirty = true
+            val tail = Chunk(nextBatch++, b.originX, b.originY)
+            tail.strokes += above
+            tail.recomputeBounds(); tail.dirty = true
+            batches.add(i + 1, tail)
+        }
+        batches.add(i + 1, own)
+        return own
     }
 
     fun addAll(objs: List<StrokeObject>) = objs.forEach(::add)

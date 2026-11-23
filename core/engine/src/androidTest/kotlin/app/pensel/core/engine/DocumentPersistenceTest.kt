@@ -137,6 +137,30 @@ class DocumentPersistenceTest {
         assertThat(full.upserts).hasSize(1)
     }
 
+    @Test fun movingAStrokeFarAwaySplitsItsBatchAndKeepsTheOrder() {
+        val doc = SketchDocument()
+        val strokes = List(10) { stroke(doc, x = it * 10.0) }
+        doc.addAll(strokes)
+        val layer = doc.layers.single()
+        assertThat(layer.batches).hasSize(1)
+
+        // Move the 5th stroke 100 000 units away, as a transform does (remove, then add the edited object).
+        val moved = strokes[4].transformedBy(Affine2D.translation(100_000.0, 0.0))
+        doc.remove(strokes[4]); doc.add(moved)
+
+        assertThat(layer.batches).hasSize(3)
+        for (b in layer.batches) assertThat(b.maxX - b.minX).isAtMost(SketchDocument.BatchMaxExtent)
+        // Drawing order is unchanged: batches in order, ids ascending across them.
+        val flat = layer.batches.flatMap { it.strokes }.map { it.id }
+        assertThat(flat).isInStrictOrder()
+        assertThat(flat).containsExactlyElementsIn(strokes.map { it.id })
+
+        // Moving it back and undoing still finds every stroke.
+        doc.remove(moved); doc.add(strokes[4])
+        assertThat(layer.batches.sumOf { it.strokes.size }).isEqualTo(10)
+        assertThat(layer.batches.flatMap { it.strokes }.map { it.id }).isInStrictOrder()
+    }
+
     @Test fun thumbnailFramesContent() {
         val doc = SketchDocument()
         doc.add(stroke(doc, x = 500.0))
