@@ -374,7 +374,7 @@ class SketchView(context: Context) : FrameLayout(context) {
         val t0 = SystemClock.elapsedRealtimeNanos()
         val selected = document.lasso(lassoXs, lassoYs, lassoN)
         val ms = (SystemClock.elapsedRealtimeNanos() - t0) / 1e6
-        Log.i(Tag, "lasso: ${selected.size} of ${document.strokeCount} strokes in %.2f ms".format(ms))
+        Log.i(Tag, "lasso: ${selected.size} of ${document.strokeCount} strokes in %.2f ms (polygon $lassoN points)".format(ms))
         dry.selection = selected
         dry.lassoPath = null
         mode = Mode.Idle; drawPointer = -1
@@ -461,6 +461,7 @@ class SketchView(context: Context) : FrameLayout(context) {
                     val msg = "BENCH strokes=${document.strokeCount} chunks=${document.chunkCount} frames=${s.frames} " +
                         "p50=%.2f p95=%.2f p99=%.2f ms, >8.3 ms: %.1f %%".format(s.p50, s.p95, s.p99, s.jank)
                     Log.i(Tag, msg)
+                    postDelayed({ dry.dumpChunks() }, 1000)
                     stats = stats.copy(message = msg); publish()
                     return
                 }

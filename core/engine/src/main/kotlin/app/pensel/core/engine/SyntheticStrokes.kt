@@ -39,7 +39,7 @@ object SyntheticStrokes {
             }
             val ox = (rnd.nextDouble() - 0.5) * extent
             val oy = (rnd.nextDouble() - 0.5) * extent
-            result += StrokeObject(idSource(), ox, oy, Stroke(brush, batch.toImmutable()))
+            result += StrokeObject(idSource(), ox, oy, Stroke(brush, batch.toImmutable())).also { it.points } // warm the lasso cache off the main thread
         }
         return result to extent
     }

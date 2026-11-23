@@ -69,6 +69,9 @@ internal class DryInkView(
 
     init {
         setWillNotDraw(false)
+        // Android 15+ adaptive refresh votes "normal"/"high" categories (60/90 Hz on Tab S9+) for ordinary views.
+        // The canvas only redraws while the user draws or navigates, so ask for the panel's full rate then.
+        if (android.os.Build.VERSION.SDK_INT >= 35) requestedFrameRate = 120f
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -83,13 +86,21 @@ internal class DryInkView(
         val scale = camera.scale
         val deadline = SystemClock.uptimeMillis() + RecordBudgetMs
         var visible = 0; var recorded = 0; var stale = 0
+        // Re-recording also re-rasterises the chunk's layer on the RenderThread, which the UI-thread clock does not
+        // see – so scale refreshes are capped by stroke count as well as by time.
+        var strokeBudget = RecordStrokeBudget
         document.forChunksIn(bounds[0], bounds[1], bounds[2], bounds[3]) { chunk ->
+            // The world AABB of a rotated viewport is larger than the screen. A layer-backed node that HWUI first sees
+            // entirely off-screen is never rasterised and later shows up blank (seen on Tab S9+), so only chunks that
+            // really touch the screen are recorded and drawn.
+            if (!onScreen(chunk)) return@forChunksIn
             visible++
             val needsScale = chunk.recordedScale == 0.0 || abs(ln(scale / chunk.recordedScale)) > ln(2.0) / 2
             if (chunk.dirty || needsScale) {
                 // Dirty content must always be recorded (it is new ink); a scale refresh may wait for a later frame.
-                if (chunk.dirty || SystemClock.uptimeMillis() < deadline) {
+                if (chunk.dirty || chunk.node == null || (SystemClock.uptimeMillis() < deadline && strokeBudget > 0)) {
                     record(chunk, bucketScale(scale)); recorded++
+                    strokeBudget -= chunk.strokes.size
                 } else stale++
             }
             val node = chunk.node ?: return@forChunksIn
@@ -106,6 +117,33 @@ internal class DryInkView(
         if (stale > 0) postInvalidateOnAnimation()
     }
 
+    /** Whether the chunk's content bounds, mapped through the camera (incl. rotation), overlap the view. */
+    private fun onScreen(c: Chunk): Boolean {
+        val m = camera.screenFromLocal(c.originX, c.originY)
+        val x0 = c.minX - c.originX; val y0 = c.minY - c.originY
+        val x1 = c.maxX - c.originX; val y1 = c.maxY - c.originY
+        var l = Double.POSITIVE_INFINITY; var t = Double.POSITIVE_INFINITY
+        var r = Double.NEGATIVE_INFINITY; var b = Double.NEGATIVE_INFINITY
+        for (i in 0 until 4) {
+            val x = if (i and 1 == 0) x0 else x1; val y = if (i < 2) y0 else y1
+            val sx = m.mapX(x, y); val sy = m.mapY(x, y)
+            if (sx < l) l = sx; if (sx > r) r = sx; if (sy < t) t = sy; if (sy > b) b = sy
+        }
+        return r >= 0 && b >= 0 && l <= width && t <= height
+    }
+
+
+    /** Spike diagnostics: logs every chunk's recording state and on-screen rectangle. */
+    fun dumpChunks() {
+        for (c in document.allChunks) {
+            val m = camera.screenFromLocal(c.originX, c.originY)
+            val s = SketchDocument.ChunkSize
+            val node = c.node
+            android.util.Log.i("PenselSpike", "chunk ${c.cx},${c.cy} n=${c.strokes.size} dirty=${c.dirty} rec=%.4f node=%s layer=%s screen=(%.0f,%.0f)-(%.0f,%.0f)".format(
+                c.recordedScale, node?.let { "${it.left},${it.top} ${it.width}x${it.height}" }, node?.useCompositingLayer,
+                m.mapX(0.0, 0.0), m.mapY(0.0, 0.0), m.mapX(s, s), m.mapY(s, s)))
+        }
+    }
     private fun record(chunk: Chunk, recordScale: Double) {
         val node = chunk.node ?: RenderNode("chunk ${chunk.cx},${chunk.cy}").also {
             it.setClipToBounds(false)
@@ -118,6 +156,13 @@ internal class DryInkView(
         val right = ceil((chunk.maxX - chunk.originX) * recordScale + pad).toInt()
         val bottom = ceil((chunk.maxY - chunk.originY) * recordScale + pad).toInt()
         node.setPosition(left, top, maxOf(right, left + 1), maxOf(bottom, top + 1))
+        // Small (zoomed-out) chunks are cached as GPU textures: one Ink mesh draw per stroke is far too many draw
+        // calls once thousands of strokes are on screen, while a cached layer costs a single textured quad.
+        val w = right - left; val h = bottom - top
+        node.setUseCompositingLayer(w <= MaxLayerPx && h <= MaxLayerPx, null)
+        if (w > 8192 || h > 8192 || !chunk.minX.isFinite() || !chunk.maxX.isFinite() || !chunk.minY.isFinite() || !chunk.maxY.isFinite()) {
+            android.util.Log.w("PenselSpike", "odd chunk ${chunk.cx},${chunk.cy} n=${chunk.strokes.size} bounds=[${chunk.minX},${chunk.minY} – ${chunk.maxX},${chunk.maxY}] px=${w}x$h scale=$recordScale")
+        }
         val rc = node.beginRecording()
         try {
             rc.translate(-left.toFloat(), -top.toFloat())
@@ -215,6 +260,10 @@ internal class DryInkView(
     companion object {
         /** Max time per frame spent refreshing chunk recordings after a zoom change. */
         const val RecordBudgetMs = 4L
+        /** Largest chunk (in recorded pixels per side) cached as a texture layer – 2048² × 4 B = 16 MB at most. */
+        const val MaxLayerPx = 2048
+        /** Strokes re-recorded per frame for scale refreshes (measured on Tab S9+, phase 1b). */
+        const val RecordStrokeBudget = 300
 
         /** Recording scales snap to √2 steps so small zoom jitter never forces a re-record. */
         fun bucketScale(scale: Double): Double = 2.0.pow(round(ln(scale) / ln(2.0) * 2) / 2)

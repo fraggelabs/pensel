@@ -8,6 +8,7 @@ import androidx.ink.geometry.ImmutableVec
 import androidx.ink.geometry.Intersection.intersects
 import androidx.ink.strokes.Stroke
 import androidx.ink.strokes.StrokeInput
+import app.pensel.core.model.PolygonMask
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
@@ -40,6 +41,18 @@ class StrokeObject(
 
     val centerX get() = (minX + maxX) / 2
     val centerY get() = (minY + maxY) / 2
+
+    /** Local input positions as x,y pairs – read once, since per-point access through Ink is a JNI call each. */
+    val points: FloatArray by lazy(LazyThreadSafetyMode.NONE) {
+        val inputs = stroke.inputs
+        val input = StrokeInput()
+        FloatArray(inputs.size * 2).also { out ->
+            for (i in 0 until inputs.size) {
+                inputs.populate(i, input)
+                out[2 * i] = input.x; out[2 * i + 1] = input.y
+            }
+        }
+    }
 }
 
 /**
@@ -168,17 +181,16 @@ class SketchDocument {
         var x1 = Double.NEGATIVE_INFINITY; var y1 = Double.NEGATIVE_INFINITY
         for (i in 0 until n) { x0 = minOf(x0, xs[i]); x1 = maxOf(x1, xs[i]); y0 = minOf(y0, ys[i]); y1 = maxOf(y1, ys[i]) }
         val result = ArrayList<StrokeObject>()
-        val input = StrokeInput()
+        val mask = PolygonMask(xs, ys, n)
         forChunksIn(x0, y0, x1, y1) { chunk ->
             for (s in chunk.strokes) {
                 if (s.maxX < x0 || s.minX > x1 || s.maxY < y0 || s.minY > y1) continue
-                val inputs = s.stroke.inputs
-                val count = inputs.size
+                val pts = s.points
+                val count = pts.size / 2
                 if (count == 0) continue
                 var inside = 0
                 for (i in 0 until count) {
-                    inputs.populate(i, input)
-                    if (pointInPolygon(s.originX + input.x, s.originY + input.y, xs, ys, n)) inside++
+                    if (mask.contains(s.originX + pts[2 * i], s.originY + pts[2 * i + 1])) inside++
                 }
                 if (inside >= threshold * count) result += s
             }
@@ -192,7 +204,7 @@ class SketchDocument {
     }
 
     companion object {
-        const val ChunkSize = 2048.0
+        const val ChunkSize = 1024.0
 
         fun cellOf(v: Double): Int = floor(v / ChunkSize).toInt()
         fun key(cx: Int, cy: Int): Long = (cx.toLong() shl 32) or (cy.toLong() and 0xFFFFFFFFL)
