@@ -49,6 +49,8 @@ internal class DryInkView(
 
     /** Diagnostics for the spike HUD. */
     var lastVisibleChunks = 0; private set
+    /** Recordings HWUI discarded and we re-recorded (diagnostics). */
+    var lostRecordings = 0; private set
     var lastRecordedChunks = 0; private set
     var lastStaleChunks = 0; private set
 
@@ -90,11 +92,14 @@ internal class DryInkView(
         // see – so scale refreshes are capped by stroke count as well as by time.
         var strokeBudget = RecordStrokeBudget
         document.forChunksIn(bounds[0], bounds[1], bounds[2], bounds[3]) { chunk ->
-            // The world AABB of a rotated viewport is larger than the screen. A layer-backed node that HWUI first sees
-            // entirely off-screen is never rasterised and later shows up blank (seen on Tab S9+), so only chunks that
-            // really touch the screen are recorded and drawn.
+            // The world AABB of a rotated viewport is larger than the screen; skip chunks that do not touch it.
             if (!onScreen(chunk)) return@forChunksIn
             visible++
+            // HWUI frees a RenderNode's display list once the node drops out of the drawn tree (a frame in which we do
+            // not draw it). Drawing it again later shows nothing – the "empty chunks" seen on Tab S9+ in phase 1b – so
+            // a lost recording is treated like new ink and recorded again before it is drawn.
+            val lost = chunk.node?.hasDisplayList() == false
+            if (lost) { chunk.dirty = true; lostRecordings++ }
             val needsScale = chunk.recordedScale == 0.0 || abs(ln(scale / chunk.recordedScale)) > ln(2.0) / 2
             if (chunk.dirty || needsScale) {
                 // Dirty content must always be recorded (it is new ink); a scale refresh may wait for a later frame.
@@ -139,7 +144,7 @@ internal class DryInkView(
             val m = camera.screenFromLocal(c.originX, c.originY)
             val s = SketchDocument.ChunkSize
             val node = c.node
-            android.util.Log.i("PenselSpike", "chunk ${c.cx},${c.cy} n=${c.strokes.size} dirty=${c.dirty} rec=%.4f node=%s layer=%s screen=(%.0f,%.0f)-(%.0f,%.0f)".format(
+            android.util.Log.i("PenselSpike", "lost=$lostRecordings chunk ${c.cx},${c.cy} n=${c.strokes.size} dirty=${c.dirty} mem=${node?.computeApproximateMemoryUsage()} rec=%.4f node=%s layer=%s screen=(%.0f,%.0f)-(%.0f,%.0f)".format(
                 c.recordedScale, node?.let { "${it.left},${it.top} ${it.width}x${it.height}" }, node?.useCompositingLayer,
                 m.mapX(0.0, 0.0), m.mapY(0.0, 0.0), m.mapX(s, s), m.mapY(s, s)))
         }
