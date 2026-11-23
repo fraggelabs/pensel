@@ -44,6 +44,15 @@
     <string name="layers_default_name">Lager %d</string>
     <string name="layers_hide">Dölj lager</string>
     <string name="layers_show">Visa lager</string>
+    <string name="layers_opacity">Opacitet</string>
+    <string name="layers_move_up">Flytta upp</string>
+    <string name="layers_move_down">Flytta ned</string>
+    <string name="layers_rename">Byt namn på lager</string>
+    <string name="layers_delete">Radera lager</string>
+    <plurals name="layers_strokes">
+        <item quantity="one">%d streck</item>
+        <item quantity="other">%d streck</item>
+    </plurals>
 
     <string name="more_background">Bakgrund</string>
     <string name="more_handedness">Verktygspalett</string>

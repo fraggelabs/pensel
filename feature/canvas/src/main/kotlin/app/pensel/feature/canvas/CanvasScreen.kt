@@ -92,7 +92,7 @@ fun CanvasRoute(viewModel: CanvasViewModel, onBack: () -> Unit) {
 @Composable
 private fun CanvasScreen(state: CanvasUiState, actions: CanvasViewModel, onBack: () -> Unit) {
     val panels = remember { ExpandingPanelState() }
-    val summary = stringResource(R.string.canvas_summary, state.projectName, state.layers.size)
+    val summary = stringResource(R.string.canvas_summary, state.projectName, actions.sketch.layers.layers.size)
     val sketch = actions.sketch
     val inkConfig = InkConfig(
         tool = state.tool,
@@ -385,12 +385,17 @@ private fun LayersButton(state: CanvasUiState, actions: CanvasViewModel, panels:
         placement = placement,
         panelMaxWidth = 320.dp,
         panelContent = {
+            val sketch = actions.sketch
             LayersPanel(
-                layers = state.layers,
-                active = state.activeLayer,
-                onSelect = { actions.selectLayer(it.id) },
-                onToggleVisible = { actions.toggleLayerVisibility(it.id) },
-                onAdd = actions::addLayer,
+                state = sketch.layers,
+                onSelect = { sketch.selectLayer(it) },
+                onVisible = { id, visible -> sketch.setLayerVisible(id, visible) },
+                onAdd = { sketch.addLayer() },
+                onMove = { id, delta -> sketch.moveLayer(id, delta) },
+                onRename = { id, name -> sketch.renameLayer(id, name) },
+                onDelete = { sketch.deleteLayer(id = it) },
+                onOpacity = { id, value -> sketch.setLayerOpacity(id, value) },
+                onOpacityDone = { sketch.commitLayerOpacity() },
             )
         },
     ) {

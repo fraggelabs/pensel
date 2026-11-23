@@ -45,9 +45,7 @@ fun PenselNavigation(container: AppContainer) {
                 }
                 entry<CanvasKey> { key ->
                     val vm = viewModel {
-                        CanvasViewModel(ProjectId(key.projectId), container.projects) { n ->
-                            appContext.getString(app.pensel.feature.canvas.R.string.layers_default_name, n)
-                        }
+                        CanvasViewModel(ProjectId(key.projectId), container.projects)
                     }
                     CanvasRoute(vm, onBack = { backStack.removeLastOrNull() })
                 }

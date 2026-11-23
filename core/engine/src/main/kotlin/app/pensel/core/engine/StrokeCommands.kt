@@ -40,3 +40,41 @@ internal class ReplaceStrokes(
         return true
     }
 }
+
+/** A new, empty layer at [index]. */
+internal class AddLayer(private val document: SketchDocument, private val layer: Layer, private val index: Int) : UndoableCommand {
+    override fun apply() = document.addLayer(layer, index)
+    override fun revert() { document.removeLayer(layer) }
+}
+
+/** Deletes a layer with everything on it; undo brings it back in the same place. */
+internal class RemoveLayer(private val document: SketchDocument, private val layer: Layer) : UndoableCommand {
+    private var index = -1
+    override fun apply() { index = document.removeLayer(layer) }
+    override fun revert() = document.addLayer(layer, index)
+}
+
+internal class MoveLayer(private val document: SketchDocument, private val layer: Layer, private val from: Int, private val to: Int) : UndoableCommand {
+    override fun apply() = document.moveLayer(layer, to)
+    override fun revert() = document.moveLayer(layer, from)
+}
+
+/** Name, visibility and opacity of a layer. An opacity-slider session merges into one step via [mergeKey]. */
+internal class LayerProps(
+    private val document: SketchDocument,
+    private val layer: Layer,
+    private val before: Props,
+    private var after: Props,
+    private val mergeKey: Any? = null,
+) : UndoableCommand {
+    data class Props(val name: String?, val visible: Boolean, val opacity: Float)
+
+    override fun apply() = document.setLayerProps(layer, after.name, after.visible, after.opacity)
+    override fun revert() = document.setLayerProps(layer, before.name, before.visible, before.opacity)
+
+    override fun mergeWith(next: UndoableCommand): Boolean {
+        if (mergeKey == null || next !is LayerProps || next.mergeKey !== mergeKey || next.layer !== layer) return false
+        after = next.after
+        return true
+    }
+}

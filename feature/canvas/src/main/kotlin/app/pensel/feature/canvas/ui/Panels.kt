@@ -71,7 +71,23 @@ import app.pensel.core.model.LassoMode
 import app.pensel.core.model.SelectionShape
 import app.pensel.core.model.ToolSettings
 import app.pensel.core.model.supportsPressure
-import app.pensel.feature.canvas.LayerUi
+import app.pensel.core.engine.LayerInfo
+import app.pensel.core.engine.LayersState
+import app.pensel.core.model.LayerId
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.res.pluralStringResource
+import kotlin.math.roundToInt
 import app.pensel.feature.canvas.R
 import kotlin.math.PI
 import kotlin.math.ln
@@ -305,23 +321,32 @@ private fun Swatch(color: ArtColor, selected: Boolean, onClick: () -> Unit) {
 
 @Composable
 internal fun LayersPanel(
-    layers: List<LayerUi>,
-    active: Any?,
-    onSelect: (LayerUi) -> Unit,
-    onToggleVisible: (LayerUi) -> Unit,
+    state: LayersState,
+    onSelect: (LayerId) -> Unit,
+    onVisible: (LayerId, Boolean) -> Unit,
     onAdd: () -> Unit,
+    onMove: (LayerId, Int) -> Unit,
+    onRename: (LayerId, String?) -> Unit,
+    onDelete: (LayerId) -> Unit,
+    onOpacity: (LayerId, Float) -> Unit,
+    onOpacityDone: () -> Unit,
 ) {
-    Column(Modifier.padding(vertical = PanelPadding)) {
+    var renaming by remember { mutableStateOf<LayerInfo?>(null) }
+    // One opacity drag is one undo step; it also ends when the panel closes mid-drag.
+    DisposableEffect(Unit) { onDispose(onOpacityDone) }
+    Column(Modifier.padding(vertical = PanelPadding).verticalScroll(rememberScrollState())) {
         Row(Modifier.padding(horizontal = PanelPadding), verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.layers_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
             IconButton(onClick = onAdd) { Icon(Icons.Rounded.Add, contentDescription = stringResource(R.string.layers_add)) }
         }
+        val layers = state.layers
         // Top layer first, like a stack of paper.
         layers.asReversed().forEach { layer ->
-            val isActive = layer.id == active
+            val isActive = layer.id == state.active
+            val index = layers.indexOf(layer)
             Surface(
                 selected = isActive,
-                onClick = { onSelect(layer) },
+                onClick = { onSelect(layer.id) },
                 color = if (isActive) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
                 shape = RoundedCornerShape(Radii.m),
                 modifier = Modifier
@@ -329,19 +354,85 @@ internal fun LayersPanel(
                     .fillMaxWidth()
                     .semantics { role = Role.RadioButton },
             ) {
-                Row(Modifier.padding(start = Spacing.m), verticalAlignment = Alignment.CenterVertically) {
-                    Text(layer.name, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                    val visibilityLabel = stringResource(if (layer.visible) R.string.layers_hide else R.string.layers_show)
-                    IconButton(
-                        onClick = { onToggleVisible(layer) },
-                        modifier = Modifier.semantics { stateDescription = visibilityLabel },
-                    ) {
-                        Icon(if (layer.visible) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff, contentDescription = visibilityLabel)
+                Column {
+                    Row(Modifier.padding(start = Spacing.m), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f).padding(vertical = Spacing.s)) {
+                            Text(layer.displayName(), style = MaterialTheme.typography.bodyLarge, maxLines = 1)
+                            Text(
+                                pluralStringResource(R.plurals.layers_strokes, layer.strokes, layer.strokes) +
+                                    if (layer.opacity < 1f) " · ${(layer.opacity * 100).roundToInt()} %" else "",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        val visibilityLabel = stringResource(if (layer.visible) R.string.layers_hide else R.string.layers_show)
+                        IconButton(
+                            onClick = { onVisible(layer.id, !layer.visible) },
+                            modifier = Modifier.semantics { stateDescription = visibilityLabel },
+                        ) {
+                            Icon(if (layer.visible) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff, contentDescription = visibilityLabel)
+                        }
+                    }
+                    // The active layer opens up with its own controls.
+                    AnimatedVisibility(visible = isActive) {
+                        Column(Modifier.padding(horizontal = Spacing.m)) {
+                            SectionLabel(stringResource(R.string.layers_opacity), "${(layer.opacity * 100).roundToInt()} %")
+                            Slider(
+                                value = layer.opacity,
+                                onValueChange = { onOpacity(layer.id, it) },
+                                onValueChangeFinished = onOpacityDone,
+                            )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                IconButton(onClick = { onMove(layer.id, 1) }, enabled = index < layers.lastIndex) {
+                                    Icon(Icons.Rounded.ArrowUpward, contentDescription = stringResource(R.string.layers_move_up))
+                                }
+                                IconButton(onClick = { onMove(layer.id, -1) }, enabled = index > 0) {
+                                    Icon(Icons.Rounded.ArrowDownward, contentDescription = stringResource(R.string.layers_move_down))
+                                }
+                                IconButton(onClick = { renaming = layer }) {
+                                    Icon(Icons.Rounded.Edit, contentDescription = stringResource(R.string.layers_rename))
+                                }
+                                Spacer(Modifier.weight(1f))
+                                IconButton(onClick = { onDelete(layer.id) }, enabled = layers.size > 1) {
+                                    Icon(Icons.Rounded.Delete, contentDescription = stringResource(R.string.layers_delete))
+                                }
+                            }
+                        }
                     }
                 }
             }
         }
     }
+    renaming?.let { layer ->
+        RenameLayerDialog(
+            current = layer.name ?: "",
+            placeholder = layer.displayName(),
+            onDismiss = { renaming = null },
+            onConfirm = { onRename(layer.id, it); renaming = null },
+        )
+    }
+}
+
+@Composable
+private fun LayerInfo.displayName(): String = name ?: stringResource(R.string.layers_default_name, number)
+
+@Composable
+private fun RenameLayerDialog(current: String, placeholder: String, onDismiss: () -> Unit, onConfirm: (String?) -> Unit) {
+    var text by remember { mutableStateOf(current) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.layers_rename)) },
+        text = {
+            OutlinedTextField(
+                value = text,
+                onValueChange = { text = it.take(40) },
+                singleLine = true,
+                placeholder = { Text(placeholder) },
+            )
+        },
+        confirmButton = { TextButton(onClick = { onConfirm(text) }) { Text(stringResource(android.R.string.ok)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(android.R.string.cancel)) } },
+    )
 }
 
 // ---------------------------------------------------------------- More

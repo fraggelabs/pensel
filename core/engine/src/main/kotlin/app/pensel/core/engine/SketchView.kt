@@ -38,6 +38,7 @@ import app.pensel.core.model.Affine2D
 import app.pensel.core.model.SelectionFrame
 import app.pensel.core.model.SelectionGestures
 import app.pensel.core.model.SelectionShape
+import app.pensel.core.model.LayerId
 import android.view.KeyEvent
 import kotlin.math.PI
 import kotlin.math.abs
@@ -60,6 +61,12 @@ data class SelectionInfo(val count: Int, val left: Float, val top: Float, val ri
 
 /** Whether undo/redo can do anything right now (drives the buttons' enabled state). */
 data class HistoryState(val canUndo: Boolean = false, val canRedo: Boolean = false)
+
+/** One layer as the UI shows it. [name] is null until the user names it; the UI then shows "Layer [number]". */
+data class LayerInfo(val id: LayerId, val number: Int, val name: String?, val visible: Boolean, val opacity: Float, val strokes: Int)
+
+/** The layer stack, top last, and the layer new strokes go to. */
+data class LayersState(val layers: List<LayerInfo> = emptyList(), val active: LayerId? = null)
 
 data class SketchStats(
     val strokes: Int = 0,
@@ -108,6 +115,7 @@ class SketchView(context: Context, private val session: SketchSession) : FrameLa
     /** Zoom (percent) and rotation (degrees) for the UI's zoom indicator; called only when the rounded values change. */
     var onView: (ViewInfo) -> Unit = {}
     var onHistory: (HistoryState) -> Unit = {}
+    var onLayers: (LayersState) -> Unit = {}
     /** Where the selection is on screen (for the action bar), or null when nothing is selected. */
     var onSelection: (SelectionInfo?) -> Unit = {}
     private var stats = SketchStats()
@@ -136,7 +144,7 @@ class SketchView(context: Context, private val session: SketchSession) : FrameLa
     private var drawStartTime = 0L
     private var strokeId: InProgressStrokeId? = null
     /** World origin and brush of each wet stroke, needed when Ink hands it back as finished. */
-    private class PendingStroke(val originX: Double, val originY: Double, val spec: BrushSpec)
+    private class PendingStroke(val originX: Double, val originY: Double, val spec: BrushSpec, val layer: LayerId)
     private val pending = HashMap<InProgressStrokeId, PendingStroke>()
 
     /** Once a stylus has been seen, fingers navigate instead of drawing (Concepts-style default). */
@@ -211,6 +219,7 @@ class SketchView(context: Context, private val session: SketchSession) : FrameLa
         }
         dry.invalidate()
         onHistory(HistoryState(history.canUndo, history.canRedo))
+        publishLayers()
         publish()
     }
 
@@ -229,7 +238,7 @@ class SketchView(context: Context, private val session: SketchSession) : FrameLa
         val added = ArrayList<StrokeObject>(strokes.size)
         for ((id, stroke) in strokes) {
             val p = pending.remove(id) ?: continue
-            added += StrokeObject(document.newId(), p.originX, p.originY, stroke, p.spec)
+            added += StrokeObject(document.newId(), p.originX, p.originY, stroke, p.spec, p.layer)
         }
         if (added.isNotEmpty()) history.execute(AddStrokes(document, added))
         // Same frame: dry view draws the new strokes, wet view drops them → no flicker on hand-off.
@@ -362,10 +371,11 @@ class SketchView(context: Context, private val session: SketchSession) : FrameLa
         val ox = inv.mapX(sx, sy); val oy = inv.mapY(sx, sy)
         camera.localFromScreen(ox, oy).toMatrixValues(values)
         motionToLocal.setValues(values)
+        ensureActiveLayerVisible()
         val spec = BrushSpec.of(config.brush, config.settings, config.color, zoom = camera.zoom.toFloat())
         val brush = BrushCatalog.brush(spec, zoom = camera.zoom.toFloat(), density = density.toFloat())
         val id = wet.startStroke(ev, drawPointer, brush, motionToLocal, identity)
-        pending[id] = PendingStroke(ox, oy, spec)
+        pending[id] = PendingStroke(ox, oy, spec, session.activeLayer)
         strokeId = id
     }
 
@@ -589,7 +599,7 @@ class SketchView(context: Context, private val session: SketchSession) : FrameLa
             // A tap: pick the topmost stroke under the pen.
             val inv = camera.localFromScreen()
             val x = inv.mapX(lassoStartX.toDouble(), lassoStartY.toDouble()); val y = inv.mapY(lassoStartX.toDouble(), lassoStartY.toDouble())
-            listOfNotNull(document.hitTest(x, y, x, y, TapHitDp * density / camera.scale).maxByOrNull { it.id })
+            listOfNotNull(document.topmostAt(x, y, TapHitDp * density / camera.scale))
         } else {
             document.lasso(lassoXs, lassoYs, lassoN, threshold = config.tools.lassoMode.coverage)
         }
@@ -727,6 +737,87 @@ class SketchView(context: Context, private val session: SketchSession) : FrameLa
             SelectionInfo(dry.selection.size, l, t, r, b, transforming = mode == Mode.Transforming)
         }
         if (info != lastSelectionInfo) { lastSelectionInfo = info; onSelection(info) }
+    }
+
+    // ------------------------------------------------------------------------------------------------ layers
+
+    private var lastLayers: LayersState? = null
+
+    /** Tells the UI about the layer stack (after any command, and after a layer is picked). */
+    private fun publishLayers() {
+        if (document.layer(session.activeLayer) == null) session.activeLayer = document.layers.last().id
+        val state = LayersState(
+            layers = document.layers.map { LayerInfo(it.id, it.number, it.name, it.visible, it.opacity, it.strokeCount) },
+            active = session.activeLayer,
+        )
+        if (state != lastLayers) { lastLayers = state; onLayers(state) }
+    }
+
+    private fun props(layer: Layer) = LayerProps.Props(layer.name, layer.visible, layer.opacity)
+
+    /** A new layer right above the active one, which becomes active. */
+    fun addLayer() {
+        if (mode == Mode.Transforming) return
+        val index = document.layers.indexOfFirst { it.id == session.activeLayer } + 1
+        val layer = document.newLayer()
+        session.activeLayer = layer.id
+        history.execute(AddLayer(document, layer, index))
+    }
+
+    /** Deletes a layer and its strokes (undoable). The last remaining layer cannot be deleted. */
+    fun deleteLayer(id: LayerId) {
+        val layer = document.layer(id) ?: return
+        if (document.layers.size <= 1 || mode == Mode.Transforming) return
+        if (session.activeLayer == id) {
+            val i = document.layers.indexOf(layer)
+            session.activeLayer = document.layers[if (i > 0) i - 1 else 1].id
+        }
+        history.execute(RemoveLayer(document, layer))
+    }
+
+    /** Moves a layer [delta] steps up (+) or down (−) the stack. */
+    fun moveLayer(id: LayerId, delta: Int) {
+        val layer = document.layer(id) ?: return
+        val from = document.layers.indexOf(layer)
+        val to = (from + delta).coerceIn(0, document.layers.lastIndex)
+        if (to != from && mode != Mode.Transforming) history.execute(MoveLayer(document, layer, from, to))
+    }
+
+    fun selectLayer(id: LayerId) {
+        if (document.layer(id) == null) return
+        session.activeLayer = id
+        publishLayers()
+    }
+
+    fun setLayerVisible(id: LayerId, visible: Boolean) {
+        val layer = document.layer(id) ?: return
+        if (layer.visible == visible) return
+        // Hidden strokes cannot stay selected: they could be moved without being seen.
+        if (!visible && dry.selection.any { it.layer == id }) setSelection(emptyList())
+        history.execute(LayerProps(document, layer, props(layer), props(layer).copy(visible = visible)))
+    }
+
+    fun renameLayer(id: LayerId, name: String?) {
+        val layer = document.layer(id) ?: return
+        val clean = name?.trim()?.takeIf { it.isNotEmpty() }
+        if (clean != layer.name) history.execute(LayerProps(document, layer, props(layer), props(layer).copy(name = clean)))
+    }
+
+    /** Key of the opacity-slider session in progress, so one drag is one undo step. */
+    private var opacitySession: Any? = null
+
+    fun setLayerOpacity(id: LayerId, opacity: Float) {
+        val layer = document.layer(id) ?: return
+        val key = opacitySession ?: Any().also { opacitySession = it }
+        history.execute(LayerProps(document, layer, props(layer), props(layer).copy(opacity = opacity.coerceIn(0f, 1f)), mergeKey = key))
+    }
+
+    fun commitLayerOpacity() { opacitySession = null }
+
+    /** Makes the active layer visible before drawing on it – drawing blind on a hidden layer helps no one. */
+    private fun ensureActiveLayerVisible() {
+        val layer = document.layer(session.activeLayer) ?: return
+        if (!layer.visible) history.execute(LayerProps(document, layer, props(layer), props(layer).copy(visible = true)))
     }
 
     fun clearSelection() { if (dry.selection.isNotEmpty() && mode != Mode.Transforming) setSelection(emptyList()) }

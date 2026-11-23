@@ -44,6 +44,15 @@
     <string name="layers_default_name">Layer %d</string>
     <string name="layers_hide">Hide layer</string>
     <string name="layers_show">Show layer</string>
+    <string name="layers_opacity">Opacity</string>
+    <string name="layers_move_up">Move up</string>
+    <string name="layers_move_down">Move down</string>
+    <string name="layers_rename">Rename layer</string>
+    <string name="layers_delete">Delete layer</string>
+    <plurals name="layers_strokes">
+        <item quantity="one">%d stroke</item>
+        <item quantity="other">%d strokes</item>
+    </plurals>
 
     <string name="more_background">Background</string>
     <string name="more_handedness">Tool palette</string>
