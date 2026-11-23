@@ -23,6 +23,7 @@ import app.pensel.core.model.ExportPlan
 import app.pensel.core.model.ExportPlanner
 import app.pensel.core.model.Handedness
 import app.pensel.core.model.LoadOutcome
+import app.pensel.core.model.PaperColors
 import app.pensel.core.model.ProjectId
 import app.pensel.core.model.ProjectRepository
 import app.pensel.core.model.SettingsStore
@@ -61,6 +62,8 @@ data class CanvasUiState(
     val color: ArtColor = ArtColor.DefaultPalette.first(),
     val recentColors: List<ArtColor> = emptyList(),
     val background: CanvasBackground = CanvasBackground.Dots,
+    /** Paper colour of this drawing (ARGB); saved with it. */
+    val paper: Int = PaperColors.Default,
     val handedness: Handedness = Handedness.Right,
     val chromeHidden: Boolean = false,
     val notice: CanvasNotice? = null,
@@ -122,7 +125,7 @@ class CanvasViewModel(
             }
             state.update { it.copy(projectName = project.name) }
             restoreToolPreferences()
-            if (!session.loaded) load() else state.update { it.copy(loading = false) }
+            if (!session.loaded) load() else state.update { it.copy(loading = false, background = session.background, paper = session.paper) }
             session.document.onChange = {
                 thumbnailStale = true
                 autosave.changed()
@@ -158,7 +161,7 @@ class CanvasViewModel(
             skipped > 0 -> CanvasNotice.StrokesSkipped
             else -> null
         }
-        state.update { it.copy(loading = false, background = stored.meta?.background ?: it.background, notice = notice ?: it.notice) }
+        state.update { it.copy(loading = false, background = stored.meta?.background ?: it.background, paper = stored.meta?.paper ?: it.paper, notice = notice ?: it.notice) }
         // Opened cleanly: this is now the backup to fall back on if the file is ever damaged.
         if (stored.outcome == LoadOutcome.Ok && stored.strokes.isNotEmpty() && skipped == 0) store.backup(projectId)
         // Repairs (a missing layer, an unreadable file replaced by an empty one) are saved right away.
@@ -171,7 +174,7 @@ class CanvasViewModel(
     private fun save(): Deferred<Unit> {
         val document = session.document
         val changes = document.takeChanges()
-        val meta = session.meta(name = null, background = state.value.background)
+        val meta = session.meta(name = null, background = state.value.background, paper = state.value.paper)
         val result = store.save(projectId) {
             // Runs on the storage thread: encoding pen data never blocks the UI.
             DocumentChanges(
@@ -216,8 +219,9 @@ class CanvasViewModel(
         if (!thumbnailStale) return
         thumbnailStale = false
         val snapshot = SketchRasterizer.snapshot(session.document)
+        val paper = state.value.paper
         appScope.launch(Dispatchers.Default) {
-            val png = SketchRasterizer.thumbnail(snapshot, ThumbWidth, ThumbHeight, SketchRasterizer.PaperColor)?.let { bitmap ->
+            val png = SketchRasterizer.thumbnail(snapshot, ThumbWidth, ThumbHeight, paper)?.let { bitmap ->
                 ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it); bitmap.recycle() }.toByteArray()
             }
             store.saveThumbnail(projectId, png)
@@ -281,7 +285,17 @@ class CanvasViewModel(
 
     fun setBackground(background: CanvasBackground) {
         state.update { it.copy(background = background) }
+        session.background = background
         // A document setting: saved with the drawing.
+        autosave.changed()
+    }
+
+    /** A document setting: saved with the drawing, and the thumbnail is redrawn. */
+    fun setPaper(argb: Int) {
+        if (argb == state.value.paper) return
+        state.update { it.copy(paper = argb) }
+        session.paper = argb
+        thumbnailStale = true
         autosave.changed()
     }
 
@@ -321,6 +335,7 @@ class CanvasViewModel(
      */
     fun export(share: Boolean, onShare: (Uri, String) -> Unit) {
         val options = state.value.exportOptions
+        val paper = state.value.paper
         val plan = planExport(options)
         val content = exportContent(options)
         if (plan == null || content == null) { showNotice(CanvasNotice.NothingToExport); return }
@@ -330,7 +345,7 @@ class CanvasViewModel(
             val result = runCatching {
                 withContext(Dispatchers.Default) {
                     val t0 = SystemClock.elapsedRealtime()
-                    val background = if (options.usesTransparency) null else SketchRasterizer.PaperColor
+                    val background = if (options.usesTransparency) null else paper
                     val bitmap = SketchRasterizer.render(content.first, plan.camera, background)
                     Log.i(Tag, "export ${plan.width}×${plan.height} rendered in ${SystemClock.elapsedRealtime() - t0} ms")
                     try {

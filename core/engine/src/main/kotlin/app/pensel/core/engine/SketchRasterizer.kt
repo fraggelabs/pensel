@@ -30,7 +30,7 @@ class RasterSnapshot internal constructor(internal val layers: List<Pair<Float, 
  */
 object SketchRasterizer {
     /** The paper colour of the canvas (an artwork colour, independent of the UI theme). */
-    const val PaperColor: Int = 0xFFFBF8F3.toInt()
+    const val PaperColor: Int = app.pensel.core.model.PaperColors.Default
 
     /** Copies the visible layers (or only [only]) of [document]. Main thread; cheap (references only). */
     fun snapshot(document: SketchDocument, only: Collection<StrokeObject>? = null): RasterSnapshot {

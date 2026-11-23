@@ -34,6 +34,7 @@ import app.pensel.core.model.CanvasBackground
 import app.pensel.core.model.Tool
 import app.pensel.core.model.BrushSpec
 import app.pensel.core.model.ToolSettings
+import app.pensel.core.model.PaperColors
 import app.pensel.core.model.Affine2D
 import app.pensel.core.model.SelectionFrame
 import app.pensel.core.model.SelectionGestures
@@ -55,6 +56,8 @@ data class InkConfig(
     val color: ArtColor = ArtColor(0xFF1F1B16.toInt()),
     val background: CanvasBackground = CanvasBackground.Dots,
     val tools: ToolSettings = ToolSettings(),
+    /** Paper colour (ARGB) of the drawing. */
+    val paper: Int = PaperColors.Default,
 )
 
 /** The selection's screen bounds (px) for placing the action bar; [transforming] while it is being dragged. */
@@ -108,6 +111,7 @@ class SketchView(context: Context, private val session: SketchSession) : FrameLa
             val toolChanged = value.tool != field.tool
             field = value
             if (dry.background != value.background) { dry.background = value.background; dry.invalidate() }
+            if (dry.paperColor != value.paper) dry.setPaper(value.paper)
             // A selection belongs to the selection tool; picking another tool lets it go.
             if (toolChanged && value.tool !is Tool.Lasso && dry.selection.isNotEmpty() && mode != Mode.Transforming) setSelection(emptyList())
         }

@@ -18,3 +18,22 @@ Date: 2026-11-23 · Status: proposed (awaiting review)
 
 ## Later
 - Extra accent palettes as a Pro feature (phase 9) plug in here as more `ColorSource` values.
+
+## Naming
+- The default colour source is called **Standard** in the UI (in the gallery menu: "Standardfärger"). It is not
+  called "Pensel colours".
+
+## One accent colour
+- The palette defines coral, slate and sage, but the UI uses one accent (coral, `SelectionColors`) for everything
+  selected, open or active, plus neutrals and Material's `error` red.
+- A second accent would compete with the artwork's own colours and would need its own meaning to learn. Pro accents
+  (phase 9) replace the one accent.
+
+## Paper colour (per drawing)
+- Six presets: off-white (default `#FBF8F3`), white, grey, kraft, dark, black (`PaperColors`). The choice is stored
+  in the project file (`meta.paper`) and used by the canvas, export (non-transparent) and thumbnails.
+- On dark paper the dot, grid and line patterns turn light, and so do the system bar icons over the canvas.
+- Brush previews are drawn on the drawing's paper. If the ink colour is too close to the paper, it is shown on a
+  contrasting slate.
+- Background pattern and paper colour now live in the in-memory session too. Before this, reopening a drawing that
+  was still in memory reset the background pattern to dots.

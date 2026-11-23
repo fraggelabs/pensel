@@ -107,4 +107,13 @@
     <string name="notice_exported">Sparad i Bilder/Pensel</string>
     <string name="notice_export_downscaled">Sparad i Bilder/Pensel, mindre än vald storlek för att få plats i minnet</string>
     <string name="notice_export_failed">Exporten misslyckades</string>
+
+
+    <string name="more_paper">Papper</string>
+    <string name="paper_default">Benvit</string>
+    <string name="paper_white">Vit</string>
+    <string name="paper_grey">Grå</string>
+    <string name="paper_kraft">Kraftpapper</string>
+    <string name="paper_dark">Mörk</string>
+    <string name="paper_black">Svart</string>
 </resources>

@@ -24,6 +24,9 @@ class SketchSession {
     internal var fingerDraws = true
     /** Set once the user picks a finger mode, so a stylus touch no longer switches it automatically. */
     internal var fingerModeChosen = false
+    /** Document settings that live with the drawing (kept here so reopening an in-memory drawing keeps them). */
+    var background: app.pensel.core.model.CanvasBackground = app.pensel.core.model.CanvasBackground.Dots
+    var paper: Int = app.pensel.core.model.PaperColors.Default
     /** True once the content came from the project file (or the file has nothing to load). */
     var loaded = false
         private set
@@ -34,11 +37,12 @@ class SketchSession {
         document.restore(layers, strokes)
         activeLayer = meta?.activeLayer?.takeIf { document.layer(it) != null } ?: document.layers.last().id
         camera = meta?.let { Camera(centerX = it.centerX, centerY = it.centerY, zoom = it.zoom, rotation = it.rotation) }
+        meta?.let { background = it.background; paper = it.paper }
         loaded = true
     }
 
     /** Camera and active layer for the project file. */
-    fun meta(name: String?, background: app.pensel.core.model.CanvasBackground): DocumentMeta {
+    fun meta(name: String?, background: app.pensel.core.model.CanvasBackground, paper: Int): DocumentMeta {
         val c = camera
         return DocumentMeta(
             name = name,
@@ -47,6 +51,7 @@ class SketchSession {
             zoom = c?.zoom ?: 1.0,
             rotation = c?.rotation ?: 0.0,
             background = background,
+            paper = paper,
             activeLayer = activeLayer,
         )
     }

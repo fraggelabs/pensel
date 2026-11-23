@@ -81,6 +81,7 @@ import app.pensel.core.designsystem.theme.Targets
 import app.pensel.core.designsystem.theme.Radii
 import app.pensel.core.model.BrushKind
 import app.pensel.core.model.Handedness
+import app.pensel.core.model.PaperColors
 import app.pensel.core.model.Tool
 import app.pensel.feature.canvas.ui.BrushPanel
 import app.pensel.feature.canvas.ui.ColorPanel
@@ -211,11 +212,12 @@ private fun CanvasScreen(state: CanvasUiState, actions: CanvasViewModel, onBack:
         color = state.color,
         background = state.background,
         tools = state.toolSettings,
+        paper = state.paper,
     )
 
     ExpandingPanelHost(panels, Modifier.fillMaxSize()) {
-        // Paper is light regardless of UI theme → system bar icons must be dark to stay visible.
-        DarkSystemBarIcons()
+        // System bar icons follow the paper (dark icons on light paper), not the UI theme.
+        DarkSystemBarIcons(darkIcons = !PaperColors.isDark(state.paper))
         // The artwork surface: camera-driven paper, dry ink and front-buffered wet ink (phase 1b spike engine).
         SketchSurface(sketch, inkConfig, Modifier.fillMaxSize().semantics { contentDescription = summary })
         if (LocalInspectionMode.current.not() && LocalCanvasDevTools.current) {
@@ -390,6 +392,7 @@ private fun BrushToolButton(kind: BrushKind, state: CanvasUiState, actions: Canv
                 showPicker = false,
                 onPickBrush = {},
                 onChange = { actions.updateBrush(kind, it) },
+                paper = state.paper,
             )
         },
     ) {
@@ -458,6 +461,7 @@ private fun BrushSettingsButton(
                 showPicker = showPicker,
                 onPickBrush = { actions.selectTool(Tool.Brush(it)) },
                 onChange = { actions.updateBrush(kind, it) },
+                paper = state.paper,
             )
         },
     ) {
@@ -534,6 +538,8 @@ private fun MoreButton(state: CanvasUiState, actions: CanvasViewModel, panels: E
             MorePanel(
                 background = state.background,
                 handedness = state.handedness,
+                paper = state.paper,
+                onPaper = actions::setPaper,
                 rotated = sketch.viewInfo.rotationDegrees != 0,
                 onBackground = actions::setBackground,
                 onHandedness = actions::setHandedness,

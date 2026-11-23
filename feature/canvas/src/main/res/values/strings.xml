@@ -107,4 +107,13 @@
     <string name="notice_exported">Saved to Pictures/Pensel</string>
     <string name="notice_export_downscaled">Saved to Pictures/Pensel, smaller than chosen to fit in memory</string>
     <string name="notice_export_failed">Export failed</string>
+
+
+    <string name="more_paper">Paper</string>
+    <string name="paper_default">Off-white</string>
+    <string name="paper_white">White</string>
+    <string name="paper_grey">Grey</string>
+    <string name="paper_kraft">Kraft paper</string>
+    <string name="paper_dark">Dark</string>
+    <string name="paper_black">Black</string>
 </resources>
