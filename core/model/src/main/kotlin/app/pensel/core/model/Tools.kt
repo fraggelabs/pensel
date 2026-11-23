@@ -79,12 +79,17 @@ enum class LassoMode(val coverage: Float) {
     Fully(1f),
 }
 
+/** Whether the selection tool draws a freehand lasso or a rectangle. */
+@Serializable
+enum class SelectionShape { Freehand, Rectangle }
+
 /** Settings of the non-brush tools. */
 @Serializable
 data class ToolSettings(
     /** Eraser diameter in dp on screen. */
     val eraserSize: Float = 20f,
     val lassoMode: LassoMode = LassoMode.Partly,
+    val selectionShape: SelectionShape = SelectionShape.Freehand,
 ) {
     companion object {
         val EraserSizeRange = 6f..120f

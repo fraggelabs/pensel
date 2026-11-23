@@ -68,6 +68,7 @@ import app.pensel.core.model.BrushSettings
 import app.pensel.core.model.CanvasBackground
 import app.pensel.core.model.Handedness
 import app.pensel.core.model.LassoMode
+import app.pensel.core.model.SelectionShape
 import app.pensel.core.model.ToolSettings
 import app.pensel.core.model.supportsPressure
 import app.pensel.feature.canvas.LayerUi
@@ -218,6 +219,25 @@ internal fun LassoPanel(settings: ToolSettings, onChange: ((ToolSettings) -> Too
                 )
             }
         }
+        SectionLabel(stringResource(R.string.selection_shape))
+        Spacer(Modifier.height(Spacing.s))
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            val options = SelectionShape.entries
+            options.forEachIndexed { i, option ->
+                SegmentedButton(
+                    selected = option == settings.selectionShape,
+                    onClick = { onChange { it.copy(selectionShape = option) } },
+                    shape = SegmentedButtonDefaults.itemShape(i, options.size),
+                    label = { Text(stringResource(if (option == SelectionShape.Freehand) R.string.selection_freehand else R.string.selection_rectangle), maxLines = 1) },
+                )
+            }
+        }
+        Text(
+            stringResource(R.string.selection_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = Spacing.m),
+        )
     }
 }
 

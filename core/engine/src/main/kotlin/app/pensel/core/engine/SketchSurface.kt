@@ -25,6 +25,8 @@ class SketchController(val session: SketchSession) {
         internal set
     var history by mutableStateOf(HistoryState(session.history.canUndo, session.history.canRedo))
         internal set
+    var selection by mutableStateOf<SelectionInfo?>(null)
+        internal set
     var busy by mutableStateOf(false)
         private set
 
@@ -32,6 +34,11 @@ class SketchController(val session: SketchSession) {
     fun redo() = view?.redo()
     fun clear() = view?.clear()
     fun deleteSelection() = view?.deleteSelection()
+    fun duplicateSelection() = view?.duplicateSelection()
+    fun clearSelection() = view?.clearSelection()
+    fun recolorSelection(argb: Int) = view?.recolorSelection(argb)
+    fun setSelectionWidth(factor: Float) = view?.setSelectionWidth(factor)
+    fun commitSelectionWidth() = view?.commitSelectionWidth()
     fun resetView() = view?.resetView()
     fun resetRotation() = view?.resetRotation()
     fun fitToContent() = view?.fitToContent()
@@ -63,6 +70,7 @@ fun SketchSurface(controller: SketchController, config: InkConfig, modifier: Mod
                 view.onStats = { controller.stats = it }
                 view.onView = { controller.viewInfo = it }
                 view.onHistory = { controller.history = it }
+                view.onSelection = { controller.selection = it }
                 controller.view = view
             }
         },

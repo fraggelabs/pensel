@@ -25,6 +25,14 @@
     <string name="lasso_mode">Select strokes that are</string>
     <string name="lasso_partly">Mostly inside</string>
     <string name="lasso_fully">Fully inside</string>
+    <string name="selection_shape">Shape</string>
+    <string name="selection_freehand">Freehand</string>
+    <string name="selection_rectangle">Rectangle</string>
+    <string name="selection_hint">Tap a stroke to select it, or draw around several.</string>
+    <string name="selection_duplicate">Duplicate</string>
+    <string name="selection_color">Change colour</string>
+    <string name="selection_width">Line width</string>
+    <string name="selection_delete">Delete</string>
 
     <string name="color_title">Colour</string>
     <string name="color_button">Colour %s</string>

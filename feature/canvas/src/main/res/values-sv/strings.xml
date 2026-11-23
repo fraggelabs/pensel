@@ -25,6 +25,14 @@
     <string name="lasso_mode">Markera streck som är</string>
     <string name="lasso_partly">Mest innanför</string>
     <string name="lasso_fully">Helt innanför</string>
+    <string name="selection_shape">Form</string>
+    <string name="selection_freehand">Frihand</string>
+    <string name="selection_rectangle">Rektangel</string>
+    <string name="selection_hint">Tryck på ett streck för att markera det, eller rita runt flera.</string>
+    <string name="selection_duplicate">Duplicera</string>
+    <string name="selection_color">Ändra färg</string>
+    <string name="selection_width">Linjebredd</string>
+    <string name="selection_delete">Radera</string>
 
     <string name="color_title">Färg</string>
     <string name="color_button">Färg %s</string>

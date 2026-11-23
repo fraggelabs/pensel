@@ -67,6 +67,7 @@ import app.pensel.feature.canvas.ui.LassoPanel
 import app.pensel.feature.canvas.ui.LayersPanel
 import app.pensel.feature.canvas.ui.MorePanel
 import app.pensel.feature.canvas.ui.ZoomChip
+import app.pensel.feature.canvas.ui.SelectionBar
 import app.pensel.feature.canvas.ui.SpikeHud
 import app.pensel.feature.canvas.ui.LocalCanvasDevTools
 import app.pensel.core.engine.InkConfig
@@ -112,6 +113,17 @@ private fun CanvasScreen(state: CanvasUiState, actions: CanvasViewModel, onBack:
                 SpikeHud(sketch, Modifier.align(Alignment.TopCenter).padding(top = 64.dp))
             }
         }
+        SelectionBar(
+            selection = sketch.selection,
+            panels = panels,
+            color = state.color,
+            recentColors = state.recentColors,
+            onDuplicate = { sketch.duplicateSelection() },
+            onDelete = { sketch.deleteSelection() },
+            onColor = { actions.selectColor(it); sketch.recolorSelection(it.argb) },
+            onWidth = { sketch.setSelectionWidth(it) },
+            onWidthDone = { sketch.commitSelectionWidth() },
+        )
 
         AdaptiveBox(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(Spacing.chromeInset)) { layoutClass ->
             AnimatedVisibility(

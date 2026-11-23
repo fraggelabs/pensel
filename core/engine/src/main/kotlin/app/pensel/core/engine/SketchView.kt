@@ -34,6 +34,10 @@ import app.pensel.core.model.CanvasBackground
 import app.pensel.core.model.Tool
 import app.pensel.core.model.BrushSpec
 import app.pensel.core.model.ToolSettings
+import app.pensel.core.model.Affine2D
+import app.pensel.core.model.SelectionFrame
+import app.pensel.core.model.SelectionGestures
+import app.pensel.core.model.SelectionShape
 import android.view.KeyEvent
 import kotlin.math.PI
 import kotlin.math.abs
@@ -50,6 +54,9 @@ data class InkConfig(
     val background: CanvasBackground = CanvasBackground.Dots,
     val tools: ToolSettings = ToolSettings(),
 )
+
+/** The selection's screen bounds (px) for placing the action bar; [transforming] while it is being dragged. */
+data class SelectionInfo(val count: Int, val left: Float, val top: Float, val right: Float, val bottom: Float, val transforming: Boolean)
 
 /** Whether undo/redo can do anything right now (drives the buttons' enabled state). */
 data class HistoryState(val canUndo: Boolean = false, val canRedo: Boolean = false)
@@ -90,14 +97,19 @@ class SketchView(context: Context, private val session: SketchSession) : FrameLa
 
     var config = InkConfig()
         set(value) {
+            val toolChanged = value.tool != field.tool
             field = value
             if (dry.background != value.background) { dry.background = value.background; dry.invalidate() }
+            // A selection belongs to the selection tool; picking another tool lets it go.
+            if (toolChanged && value.tool !is Tool.Lasso && dry.selection.isNotEmpty() && mode != Mode.Transforming) setSelection(emptyList())
         }
 
     var onStats: (SketchStats) -> Unit = {}
     /** Zoom (percent) and rotation (degrees) for the UI's zoom indicator; called only when the rounded values change. */
     var onView: (ViewInfo) -> Unit = {}
     var onHistory: (HistoryState) -> Unit = {}
+    /** Where the selection is on screen (for the action bar), or null when nothing is selected. */
+    var onSelection: (SelectionInfo?) -> Unit = {}
     private var stats = SketchStats()
     private var lastViewInfo: ViewInfo? = null
 
@@ -112,11 +124,12 @@ class SketchView(context: Context, private val session: SketchSession) : FrameLa
                 rotationDegrees = Math.round(Math.toDegrees(value.rotation)).toInt(),
             )
             if (info != lastViewInfo) { lastViewInfo = info; onView(info) }
+            if (dry.selectionFrame != null) publishSelection()
         }
 
     // ------------------------------------------------------------------------------------------ input state
 
-    private enum class Mode { Idle, Drawing, Navigating, Erasing, Lasso }
+    private enum class Mode { Idle, Drawing, Navigating, Erasing, Lasso, Transforming }
     private var mode = Mode.Idle
     private var drawPointer = -1
     private var drawIsStylus = false
@@ -193,9 +206,8 @@ class SketchView(context: Context, private val session: SketchSession) : FrameLa
 
     /** Any undo, redo or new command: the selection may refer to strokes that are gone, and chunks are dirty. */
     private fun historyChanged() {
-        if (dry.selection.isNotEmpty() && dry.selection.any { !document.contains(it) }) {
-            dry.selection = emptyList()
-            stats = stats.copy(selected = 0)
+        if (dry.selection.isNotEmpty() && mode != Mode.Transforming && dry.selection.any { !document.contains(it) }) {
+            setSelection(emptyList())
         }
         dry.invalidate()
         onHistory(HistoryState(history.canUndo, history.canRedo))
@@ -255,18 +267,22 @@ class SketchView(context: Context, private val session: SketchSession) : FrameLa
                     // Palm rejection: the stylus owns the canvas while down and shortly after lifting/hovering.
                     mode == Mode.Drawing && drawIsStylus -> Unit
                     now - lastStylusTime < PalmWindowMs && !fingerDraws -> Unit
-                    mode == Mode.Drawing || mode == Mode.Erasing || mode == Mode.Lasso -> {
+                    mode == Mode.Drawing || mode == Mode.Erasing || mode == Mode.Lasso || mode == Mode.Transforming -> {
                         // A second finger: a young finger stroke was really the start of a pinch.
                         if (!drawIsStylus) {
                             when (mode) {
                                 Mode.Erasing -> finishErase()
                                 Mode.Lasso -> cancelLasso()
+                                Mode.Transforming -> finishTransform()
                                 else -> if (now - drawStartTime < PinchGraceMs) cancelActiveStroke(ev) else finishActivePointer(ev)
                             }
                             startNavigation(ev)
                         }
                     }
                     mode == Mode.Navigating -> { addNavPointer(ev, pointerId); tapMaxPointers = maxOf(tapMaxPointers, ev.pointerCount) }
+                    // A finger on the selection moves it, even when fingers otherwise navigate.
+                    mode == Mode.Idle && ev.pointerCount == 1 && handleAt(ev.getX(index).toDouble(), ev.getY(index).toDouble()) != null ->
+                        beginPointerAction(ev, index, stylus = false)
                     fingerDraws -> beginPointerAction(ev, index, stylus = false)
                     else -> startNavigation(ev)
                 }
@@ -278,6 +294,7 @@ class SketchView(context: Context, private val session: SketchSession) : FrameLa
                 Mode.Erasing -> erase(ev)
                 Mode.Lasso -> extendLasso(ev)
                 Mode.Navigating -> navigate(ev)
+                Mode.Transforming -> updateTransform(ev)
                 Mode.Idle -> Unit
             }
             MotionEvent.ACTION_POINTER_UP, MotionEvent.ACTION_UP -> {
@@ -287,10 +304,16 @@ class SketchView(context: Context, private val session: SketchSession) : FrameLa
                         if (canceled) cancelActiveStroke(ev) else finishActivePointer(ev)
                     pointerId == drawPointer && mode == Mode.Erasing -> finishErase()
                     pointerId == drawPointer && mode == Mode.Lasso -> finishLasso()
+                    pointerId == drawPointer && mode == Mode.Transforming -> finishTransform()
                     mode == Mode.Navigating -> removeNavPointer(ev, pointerId, lifted = action == MotionEvent.ACTION_UP)
                 }
                 if (action == MotionEvent.ACTION_UP && mode != Mode.Idle && mode != Mode.Navigating) {
-                    if (mode == Mode.Erasing) finishErase() else if (mode == Mode.Lasso) cancelLasso()
+                    when (mode) {
+                        Mode.Erasing -> finishErase()
+                        Mode.Lasso -> cancelLasso()
+                        Mode.Transforming -> finishTransform()
+                        else -> Unit
+                    }
                     mode = Mode.Idle
                 }
             }
@@ -298,6 +321,7 @@ class SketchView(context: Context, private val session: SketchSession) : FrameLa
                 if (mode == Mode.Drawing) cancelActiveStroke(ev)
                 if (mode == Mode.Erasing) finishErase()
                 if (mode == Mode.Lasso) cancelLasso()
+                if (mode == Mode.Transforming) finishTransform()
                 mode = Mode.Idle; navCount = 0; drawPointer = -1
             }
         }
@@ -309,7 +333,9 @@ class SketchView(context: Context, private val session: SketchSession) : FrameLa
         drawIsStylus = stylus
         drawStartTime = SystemClock.uptimeMillis()
         val sideButton = ev.isButtonPressed(MotionEvent.BUTTON_STYLUS_PRIMARY) || ev.getToolType(index) == MotionEvent.TOOL_TYPE_ERASER
+        val handle = if (sideButton) null else handleAt(ev.getX(index).toDouble(), ev.getY(index).toDouble())
         when {
+            handle != null -> beginTransform(ev, index, handle)
             sideButton || config.tool is Tool.Eraser -> {
                 mode = Mode.Erasing
                 val inv = camera.localFromScreen()
@@ -320,7 +346,8 @@ class SketchView(context: Context, private val session: SketchSession) : FrameLa
             config.tool is Tool.Lasso -> {
                 mode = Mode.Lasso
                 lassoN = 0; lassoPath.reset()
-                dry.selection = emptyList()
+                lassoStartX = ev.getX(index); lassoStartY = ev.getY(index)
+                setSelection(emptyList())
                 extendLasso(ev)
             }
             else -> startStroke(ev, index)
@@ -522,15 +549,35 @@ class SketchView(context: Context, private val session: SketchSession) : FrameLa
         if (hits.isNotEmpty()) publish()
     }
 
+    private var lassoStartX = 0f
+    private var lassoStartY = 0f
+    /** Largest distance (px) the lasso pointer got from where it started – tells a tap from a lasso. */
+    private var lassoReach = 0f
+
     private fun extendLasso(ev: MotionEvent) {
         val i = ev.findPointerIndex(drawPointer); if (i < 0) return
         val inv = camera.localFromScreen()
-        for (h in 0..ev.historySize) {
-            val sx = (if (h < ev.historySize) ev.getHistoricalX(i, h) else ev.getX(i))
-            val sy = (if (h < ev.historySize) ev.getHistoricalY(i, h) else ev.getY(i))
-            if (lassoN == lassoXs.size) { lassoXs = lassoXs.copyOf(lassoN * 2); lassoYs = lassoYs.copyOf(lassoN * 2) }
-            lassoXs[lassoN] = inv.mapX(sx.toDouble(), sy.toDouble()); lassoYs[lassoN] = inv.mapY(sx.toDouble(), sy.toDouble()); lassoN++
-            if (lassoPath.isEmpty) lassoPath.moveTo(sx, sy) else lassoPath.lineTo(sx, sy)
+        if (config.tools.selectionShape == SelectionShape.Rectangle) {
+            // Rectangle on screen (so it stays upright when the page is turned) → four world corners.
+            val sx = ev.getX(i); val sy = ev.getY(i)
+            lassoReach = maxOf(lassoReach, hypot((sx - lassoStartX).toDouble(), (sy - lassoStartY).toDouble()).toFloat())
+            val xs = floatArrayOf(lassoStartX, sx, sx, lassoStartX); val ys = floatArrayOf(lassoStartY, lassoStartY, sy, sy)
+            lassoPath.reset()
+            for (k in 0 until 4) {
+                lassoXs[k] = inv.mapX(xs[k].toDouble(), ys[k].toDouble()); lassoYs[k] = inv.mapY(xs[k].toDouble(), ys[k].toDouble())
+                if (k == 0) lassoPath.moveTo(xs[k], ys[k]) else lassoPath.lineTo(xs[k], ys[k])
+            }
+            lassoPath.close()
+            lassoN = 4
+        } else {
+            for (h in 0..ev.historySize) {
+                val sx = (if (h < ev.historySize) ev.getHistoricalX(i, h) else ev.getX(i))
+                val sy = (if (h < ev.historySize) ev.getHistoricalY(i, h) else ev.getY(i))
+                lassoReach = maxOf(lassoReach, hypot((sx - lassoStartX).toDouble(), (sy - lassoStartY).toDouble()).toFloat())
+                if (lassoN == lassoXs.size) { lassoXs = lassoXs.copyOf(lassoN * 2); lassoYs = lassoYs.copyOf(lassoN * 2) }
+                lassoXs[lassoN] = inv.mapX(sx.toDouble(), sy.toDouble()); lassoYs[lassoN] = inv.mapY(sx.toDouble(), sy.toDouble()); lassoN++
+                if (lassoPath.isEmpty) lassoPath.moveTo(sx, sy) else lassoPath.lineTo(sx, sy)
+            }
         }
         dry.lassoPath = lassoPath
         dry.invalidate()
@@ -538,16 +585,198 @@ class SketchView(context: Context, private val session: SketchSession) : FrameLa
 
     private fun finishLasso() {
         val t0 = SystemClock.elapsedRealtimeNanos()
-        val selected = document.lasso(lassoXs, lassoYs, lassoN, threshold = config.tools.lassoMode.coverage)
+        val selected = if (lassoReach < TapSlopDp * density) {
+            // A tap: pick the topmost stroke under the pen.
+            val inv = camera.localFromScreen()
+            val x = inv.mapX(lassoStartX.toDouble(), lassoStartY.toDouble()); val y = inv.mapY(lassoStartX.toDouble(), lassoStartY.toDouble())
+            listOfNotNull(document.hitTest(x, y, x, y, TapHitDp * density / camera.scale).maxByOrNull { it.id })
+        } else {
+            document.lasso(lassoXs, lassoYs, lassoN, threshold = config.tools.lassoMode.coverage)
+        }
         val ms = (SystemClock.elapsedRealtimeNanos() - t0) / 1e6
-        Log.i(Tag, "lasso: ${selected.size} of ${document.strokeCount} strokes in %.2f ms (polygon $lassoN points)".format(ms))
-        dry.selection = selected
+        Log.i(Tag, "select: ${selected.size} of ${document.strokeCount} strokes in %.2f ms (polygon $lassoN points)".format(ms))
         dry.lassoPath = null
+        lassoN = 0; lassoReach = 0f
         mode = Mode.Idle; drawPointer = -1
+        stats = stats.copy(lastLassoMs = ms)
+        setSelection(selected)
+    }
+
+    // ------------------------------------------------------------------------------------------ selection
+
+    /** What a pointer landing on the selection would grab. */
+    private sealed interface Handle {
+        data object Move : Handle
+        data object Rotate : Handle
+        data class Scale(val corner: Int) : Handle
+    }
+
+    /** The selection handle under screen point ([sx], [sy]), or null. Rotation and corners win over the body. */
+    private fun handleAt(sx: Double, sy: Double): Handle? {
+        val frame = dry.selectionFrame ?: return null
+        if (dry.selection.isEmpty()) return null
+        val m = camera.screenFromLocal()
+        val reach = HandleTouchDp * density
+        val dist = DryInkView.RotationHandleDp * density / camera.scale
+        val hx = m.mapX(frame.rotationHandleX(dist), frame.rotationHandleY(dist)); val hy = m.mapY(frame.rotationHandleX(dist), frame.rotationHandleY(dist))
+        if (hypot(sx - hx, sy - hy) <= reach) return Handle.Rotate
+        for (i in 0 until 4) {
+            val cx = m.mapX(frame.cornerX(i), frame.cornerY(i)); val cy = m.mapY(frame.cornerX(i), frame.cornerY(i))
+            if (hypot(sx - cx, sy - cy) <= reach) return Handle.Scale(i)
+        }
+        val inv = camera.localFromScreen()
+        return if (frame.contains(inv.mapX(sx, sy), inv.mapY(sx, sy))) Handle.Move else null
+    }
+
+    private var transformHandle: Handle = Handle.Move
+    private var transformStartX = 0.0
+    private var transformStartY = 0.0
+    private var transformFrame: SelectionFrame? = null
+    private var transformBase: List<StrokeObject> = emptyList()
+
+    private fun beginTransform(ev: MotionEvent, index: Int, handle: Handle) {
+        val frame = dry.selectionFrame ?: return
+        mode = Mode.Transforming
+        transformHandle = handle
+        transformFrame = frame
+        transformBase = dry.selection
+        val inv = camera.localFromScreen()
+        val sx = ev.getX(index).toDouble(); val sy = ev.getY(index).toDouble()
+        transformStartX = inv.mapX(sx, sy); transformStartY = inv.mapY(sx, sy)
+        // Out of the chunks and into one live recording for the duration of the drag.
+        document.removeAll(transformBase)
+        dry.beginLive(transformBase, frame.centerX, frame.centerY)
+        dry.handlesVisible = false
         dry.invalidate()
-        stats = stats.copy(lastLassoMs = ms, selected = selected.size)
+        publishSelection()
+    }
+
+    private fun updateTransform(ev: MotionEvent) {
+        val i = ev.findPointerIndex(drawPointer); if (i < 0) return
+        val frame = transformFrame ?: return
+        val inv = camera.localFromScreen()
+        val sx = ev.getX(i).toDouble(); val sy = ev.getY(i).toDouble()
+        val x = inv.mapX(sx, sy); val y = inv.mapY(sx, sy)
+        dry.liveTransform = when (val h = transformHandle) {
+            Handle.Move -> SelectionGestures.move(transformStartX, transformStartY, x, y)
+            Handle.Rotate -> SelectionGestures.rotate(frame, transformStartX, transformStartY, x, y)
+            is Handle.Scale -> SelectionGestures.scale(frame, h.corner, transformStartX, transformStartY, x, y)
+        }
+        dry.invalidate()
+    }
+
+    /** Puts the dragged strokes back – transformed – as one undoable step. A drag that went nowhere changes nothing. */
+    private fun finishTransform() {
+        val frame = transformFrame ?: return
+        val m = dry.liveTransform
+        dry.endLive()
+        dry.handlesVisible = true
+        mode = Mode.Idle; drawPointer = -1
+        transformFrame = null
+        val base = transformBase
+        transformBase = emptyList()
+        if (m.isNearIdentity()) {
+            document.addAll(base)
+            dry.invalidate()
+            publishSelection()
+            return
+        }
+        val moved = base.map { it.transformedBy(m) }
+        document.addAll(moved)
+        setSelection(moved, frame.transformed(m))
+        history.record(ReplaceStrokes(document, base, moved))
+    }
+
+    private fun Affine2D.isNearIdentity(): Boolean {
+        // In screen pixels: under half a pixel of movement and no visible scale or turn.
+        val px = 0.5 / camera.scale
+        return abs(tx) < px && abs(ty) < px && abs(a - 1) < 1e-4 && abs(d - 1) < 1e-4 && abs(b) < 1e-4 && abs(c) < 1e-4
+    }
+
+    /** Replaces the selection; [frame] defaults to an upright box around the strokes. */
+    private fun setSelection(strokes: List<StrokeObject>, frame: SelectionFrame? = null) {
+        dry.selection = strokes
+        dry.selectionFrame = if (strokes.isEmpty()) null else frame ?: frameAround(strokes)
+        widthBase = null
+        stats = stats.copy(selected = strokes.size)
+        dry.invalidate()
+        publishSelection()
         publish()
     }
+
+    private fun frameAround(strokes: List<StrokeObject>): SelectionFrame {
+        var x0 = Double.POSITIVE_INFINITY; var y0 = Double.POSITIVE_INFINITY
+        var x1 = Double.NEGATIVE_INFINITY; var y1 = Double.NEGATIVE_INFINITY
+        for (s in strokes) { x0 = minOf(x0, s.minX); y0 = minOf(y0, s.minY); x1 = maxOf(x1, s.maxX); y1 = maxOf(y1, s.maxY) }
+        return SelectionFrame.around(x0, y0, x1, y1, padding = FramePaddingDp * density / camera.scale)
+    }
+
+    private var lastSelectionInfo: SelectionInfo? = null
+
+    /** Tells the UI where the selection is on screen, so the action bar can sit next to it. */
+    private fun publishSelection() {
+        val frame = dry.selectionFrame
+        val info = if (frame == null || dry.selection.isEmpty()) null else {
+            val m = camera.screenFromLocal()
+            var l = Float.POSITIVE_INFINITY; var t = Float.POSITIVE_INFINITY
+            var r = Float.NEGATIVE_INFINITY; var b = Float.NEGATIVE_INFINITY
+            for (i in 0 until 4) {
+                val x = m.mapX(frame.cornerX(i), frame.cornerY(i)).toFloat(); val y = m.mapY(frame.cornerX(i), frame.cornerY(i)).toFloat()
+                l = minOf(l, x); r = maxOf(r, x); t = minOf(t, y); b = maxOf(b, y)
+            }
+            SelectionInfo(dry.selection.size, l, t, r, b, transforming = mode == Mode.Transforming)
+        }
+        if (info != lastSelectionInfo) { lastSelectionInfo = info; onSelection(info) }
+    }
+
+    fun clearSelection() { if (dry.selection.isNotEmpty() && mode != Mode.Transforming) setSelection(emptyList()) }
+
+    /** Copies the selection a little down and to the right and selects the copies. */
+    fun duplicateSelection() {
+        val selected = dry.selection
+        if (selected.isEmpty() || mode == Mode.Transforming) return
+        val offset = DuplicateOffsetDp * density / camera.scale
+        val copies = selected.sortedBy { it.id }.map { it.duplicate(document.newId(), offset, offset) }
+        val frame = dry.selectionFrame?.transformed(Affine2D.translation(offset, offset))
+        history.execute(AddStrokes(document, copies))
+        setSelection(copies, frame)
+    }
+
+    /** New colour for the selected strokes; each keeps its own opacity. */
+    fun recolorSelection(argb: Int) {
+        val selected = dry.selection
+        if (selected.isEmpty() || mode == Mode.Transforming) return
+        val recolored = selected.map { s ->
+            val color = (argb and 0x00FFFFFF) or (s.spec.argb and 0xFF000000.toInt())
+            s.restyled(s.stroke.copy(s.stroke.brush.copyWithColorIntArgb(color)), s.spec.copy(argb = color))
+        }
+        setSelection(recolored, dry.selectionFrame)
+        history.execute(ReplaceStrokes(document, selected, recolored))
+    }
+
+    /** Strokes as they were when the width slider was first moved for this selection. */
+    private var widthBase: List<StrokeObject>? = null
+
+    /**
+     * Sets the selected strokes' width to [factor] × their width when the slider was first touched. The meshes are
+     * regenerated from the original pen input; consecutive calls merge into one undo step.
+     */
+    fun setSelectionWidth(factor: Float) {
+        val selected = dry.selection
+        if (selected.isEmpty() || mode == Mode.Transforming) return
+        val base = widthBase ?: selected
+        val resized = base.map { s ->
+            val size = (s.spec.size * factor).coerceAtLeast(0.05f)
+            val brush = s.stroke.brush.copy(s.stroke.brush.family, size, s.stroke.brush.epsilon)
+            s.restyled(s.stroke.copy(brush), s.spec.copy(size = size))
+        }
+        setSelection(resized, dry.selectionFrame)
+        widthBase = base
+        history.execute(ReplaceStrokes(document, selected, resized, mergeKey = base))
+    }
+
+    /** Ends a width-slider drag, so the next one starts from the current widths. */
+    fun commitSelectionWidth() { widthBase = null }
 
     // ----------------------------------------------------------------------------------- hover and mouse
 
@@ -592,8 +821,7 @@ class SketchView(context: Context, private val session: SketchSession) : FrameLa
     fun deleteSelection() {
         val selected = dry.selection
         if (selected.isEmpty()) return
-        dry.selection = emptyList()
-        stats = stats.copy(selected = 0)
+        setSelection(emptyList())
         history.execute(RemoveStrokes(document, selected))
     }
 
@@ -609,7 +837,7 @@ class SketchView(context: Context, private val session: SketchSession) : FrameLa
     }
 
     private fun cancelLasso() {
-        dry.lassoPath = null; lassoN = 0
+        dry.lassoPath = null; lassoN = 0; lassoReach = 0f
         mode = Mode.Idle; drawPointer = -1
         dry.invalidate()
     }
@@ -737,6 +965,14 @@ class SketchView(context: Context, private val session: SketchSession) : FrameLa
         const val PinchGraceMs = 250L
         const val TapMaxMs = 250L
         const val TapSlopDp = 20.0
+        /** How close (dp) a tap must be to a stroke to select it. */
+        const val TapHitDp = 10.0
+        /** Touch radius (dp) of the selection's corner and rotation handles. */
+        const val HandleTouchDp = 24.0
+        /** Space (dp) between the selected strokes and their frame. */
+        const val FramePaddingDp = 8.0
+        /** How far (dp) a duplicate lands from the original. */
+        const val DuplicateOffsetDp = 24.0
         const val CameraAnimMs = 320.0
         const val FitPaddingDp = 48.0
         const val FitMaxZoom = 2.0
