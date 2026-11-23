@@ -359,7 +359,7 @@ private fun CompactChrome(state: CanvasUiState, actions: CanvasViewModel, panels
             selectedKey = panels.openKey,
             fallbackKey = if (state.tool is Tool.Brush) BrushSlot else state.tool,
         ) {
-            BrushSettingsButton(state, actions, panels, PanelPlacement.Above, showPicker = true, selected = state.tool is Tool.Brush, modifier = Modifier.toolIndicatorTarget(BrushSlot))
+            BrushSettingsButton(state, actions, panels, PanelPlacement.Above, showPicker = true, selected = state.tool is Tool.Brush, indicatorKey = BrushSlot)
             EraserToolButton(state, actions, panels, PanelPlacement.Above)
             LassoToolButton(state, actions, panels, PanelPlacement.Above)
             ColorButton(state, actions, panels, PanelPlacement.Above)
@@ -437,6 +437,7 @@ private fun BrushSettingsButton(
     placement: PanelPlacement,
     showPicker: Boolean,
     selected: Boolean = false,
+    indicatorKey: Any? = null,
     modifier: Modifier = Modifier,
 ) {
     val kind = state.activeBrush
@@ -447,6 +448,7 @@ private fun BrushSettingsButton(
         contentDescription = stringResource(R.string.brush_settings, kind.label()),
         placement = placement,
         selected = selected,
+        indicatorKey = indicatorKey,
         modifier = modifier,
         panelContent = {
             BrushPanel(

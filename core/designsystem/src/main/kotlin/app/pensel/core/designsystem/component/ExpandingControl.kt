@@ -64,6 +64,20 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.pensel.core.designsystem.theme.Elevation
 import app.pensel.core.designsystem.theme.LocalReducedMotion
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.onClick
+import app.pensel.core.designsystem.R
+import kotlinx.coroutines.launch
 import app.pensel.core.designsystem.theme.Radii
 import app.pensel.core.designsystem.theme.Spacing
 import app.pensel.core.designsystem.theme.Targets
@@ -151,12 +165,17 @@ fun ExpandingPanelHost(
                 val boundsTransform = remember(boundsSpec) { BoundsTransform { _, _ -> boundsSpec } }
                 val shape = RoundedCornerShape(Radii.xl)
 
+                // Phones: panels are sheets (full width; the ones above the bottom toolbar can be dragged away).
+                val sheetMode = isSheet(with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() })
                 for ((key, spec) in state.panels) {
                     AnimatedVisibility(
                         visible = openKey == key,
                         enter = fadeIn(fadeSpec),
                         exit = fadeOut(fadeSpec),
                     ) {
+                        // Sheet-style panels can be dragged down to close (see SheetHandle).
+                        val dragOffset = remember { Animatable(0f) }
+                        val sheetHandle = sheetMode && spec.placement == PanelPlacement.Above
                         PanelLayout(anchor = spec.anchorInRoot.translate(-hostOrigin), placement = spec.placement, maxWidth = spec.maxWidth) {
                             Surface(
                                 shape = shape,
@@ -168,6 +187,7 @@ fun ExpandingPanelHost(
                                         val s = 1f - 0.08f * backProgress
                                         scaleX = s
                                         scaleY = s
+                                        translationY = dragOffset.value
                                         transformOrigin = spec.placement.transformOrigin()
                                     }
                                     .then(
@@ -182,7 +202,8 @@ fun ExpandingPanelHost(
                                     ),
                             ) {
                                 // Lay content out at its final size so it does not reflow while the container grows.
-                                Box(with(this@SharedTransitionLayout) { Modifier.skipToLookaheadSize() }) {
+                                Column(with(this@SharedTransitionLayout) { Modifier.skipToLookaheadSize() }) {
+                                    if (sheetHandle) SheetHandle(dragOffset, onDismiss = { state.close() })
                                     spec.content()
                                 }
                             }
@@ -216,8 +237,19 @@ private fun PanelLayout(anchor: Rect, placement: PanelPlacement, maxWidth: Dp, c
         val bottom = constraints.maxHeight - insets.getBottom(density) - margin
         val availableW = (right - left).coerceAtLeast(0)
         val availableH = (bottom - top).coerceAtLeast(0)
+        // A panel above or below its button never covers that button's toolbar: it gets the room on its side (its
+        // content scrolls), unless that room is too small to be useful.
+        val sideH = when (placement) {
+            PanelPlacement.Above -> anchor.top.toInt() - gap - top
+            PanelPlacement.Below -> bottom - (anchor.bottom.toInt() + gap)
+            else -> availableH
+        }
+        val maxH = if (sideH >= MinPanelHeight.roundToPx()) minOf(sideH, availableH) else availableH
+        // Phones: panels span the width like a sheet, instead of hanging off-centre from their button.
+        val sheet = isSheet(constraints.maxWidth.toDp())
         val placeable = measurables.first().measure(
-            Constraints(maxWidth = minOf(maxWidth.roundToPx(), availableW), maxHeight = availableH),
+            if (sheet) Constraints(minWidth = availableW, maxWidth = availableW, maxHeight = maxH)
+            else Constraints(maxWidth = minOf(maxWidth.roundToPx(), availableW), maxHeight = maxH),
         )
         val w = placeable.width
         val h = placeable.height
@@ -338,5 +370,43 @@ fun ExpandingToolButton(
                 Box(contentAlignment = Alignment.Center) { icon() }
             }
         }
+    }
+}
+
+/** Below this window width panels behave as sheets (phones, narrow split screen). */
+internal fun isSheet(windowWidth: Dp): Boolean = windowWidth < 600.dp
+
+/** Panels shorter than this on their side of the button may overlap the toolbar instead (very short windows). */
+private val MinPanelHeight = 240.dp
+
+/**
+ * The grip at the top of a sheet panel: drag it down to close the panel (it follows the finger and springs back if
+ * let go early). Also a button for accessibility services.
+ */
+@Composable
+private fun SheetHandle(offset: Animatable<Float, AnimationVector1D>, onDismiss: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val threshold = with(LocalDensity.current) { 72.dp.toPx() }
+    val label = stringResource(R.string.panel_close)
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(24.dp)
+            .pointerInput(Unit) {
+                detectVerticalDragGestures(
+                    onDragEnd = { if (offset.value > threshold) onDismiss() else scope.launch { offset.animateTo(0f) } },
+                    onDragCancel = { scope.launch { offset.animateTo(0f) } },
+                ) { change, dy ->
+                    change.consume()
+                    scope.launch { offset.snapTo((offset.value + dy).coerceAtLeast(0f)) }
+                }
+            }
+            .semantics {
+                contentDescription = label
+                onClick(label) { onDismiss(); true }
+            },
+    ) {
+        Box(Modifier.size(width = 32.dp, height = 4.dp).background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f), CircleShape))
     }
 }
