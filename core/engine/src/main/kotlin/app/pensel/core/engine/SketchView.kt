@@ -25,6 +25,11 @@ import app.pensel.core.model.ArtColor
 import app.pensel.core.model.BrushKind
 import app.pensel.core.model.BrushSettings
 import app.pensel.core.model.Camera
+import app.pensel.core.model.FlingDecay
+import app.pensel.core.model.RotationGesture
+import app.pensel.core.model.easeOutCubic
+import app.pensel.core.model.fitting
+import app.pensel.core.model.interpolateCamera
 import app.pensel.core.model.CanvasBackground
 import app.pensel.core.model.Tool
 import kotlin.math.PI
@@ -66,10 +71,10 @@ data class SketchStats(
  * lasso – done here on raw MotionEvents so nothing in Compose gets in between.
  */
 @SuppressLint("ViewConstructor", "ClickableViewAccessibility")
-class SketchView(context: Context) : FrameLayout(context) {
+class SketchView(context: Context, private val session: SketchSession) : FrameLayout(context) {
     private val textures = PenselTextures()
     private val renderer = CanvasStrokeRenderer.create(textures)
-    val document = SketchDocument()
+    val document = session.document
     private val dry = DryInkView(context, document, renderer)
     private val wet = InProgressStrokesView(context).apply { textureBitmapStore = textures }
     private val predictor = MotionEventPredictor.newInstance(this)
@@ -82,10 +87,23 @@ class SketchView(context: Context) : FrameLayout(context) {
         }
 
     var onStats: (SketchStats) -> Unit = {}
+    /** Zoom (percent) and rotation (degrees) for the UI's zoom indicator; called only when the rounded values change. */
+    var onView: (ViewInfo) -> Unit = {}
     private var stats = SketchStats()
+    private var lastViewInfo: ViewInfo? = null
 
-    private var camera = Camera(density = density)
-        set(value) { field = value; dry.camera = value; dry.invalidate() }
+    private var camera = session.camera ?: Camera(density = density)
+        set(value) {
+            field = value
+            session.camera = value
+            dry.camera = value
+            dry.invalidate()
+            val info = ViewInfo(
+                zoomPercent = Math.round(value.zoom * 100).toInt(),
+                rotationDegrees = Math.round(Math.toDegrees(value.rotation)).toInt(),
+            )
+            if (info != lastViewInfo) { lastViewInfo = info; onView(info) }
+        }
 
     // ------------------------------------------------------------------------------------------ input state
 
@@ -98,13 +116,18 @@ class SketchView(context: Context) : FrameLayout(context) {
     private val strokeOrigins = HashMap<InProgressStrokeId, Pair<Double, Double>>()
 
     /** Once a stylus has been seen, fingers navigate instead of drawing (Concepts-style default). */
-    private var fingerDraws = true
+    private var fingerDraws: Boolean
+        get() = session.fingerDraws
+        set(value) { session.fingerDraws = value }
     private var lastStylusTime = -10_000L
 
     // Navigation: last positions of up to two tracked touch pointers.
     private val navIds = IntArray(2) { -1 }
     private var navCount = 0
     private var lastCx = 0.0; private var lastCy = 0.0; private var lastDist = 0.0; private var lastAngle = 0.0
+    private val navXs = DoubleArray(2); private val navYs = DoubleArray(2)
+    private var rotationGesture: RotationGesture? = null
+    private val velocity = VelocitySampler()
     // Two-finger tap → undo.
     private var tapStart = 0L
     private var tapMaxPointers = 0
@@ -128,12 +151,15 @@ class SketchView(context: Context) : FrameLayout(context) {
         })
         // Warm up native code and the front buffer before the first touch.
         wet.eagerInit()
+        dry.camera = camera
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
-        // Keep the world point at the centre fixed across rotation / resize.
-        camera = camera.copy(viewportWidth = w.toDouble(), viewportHeight = h.toDouble())
+        // The camera is centre-based, so the world point in the middle of the view stays put across device
+        // rotation, split-screen resizing and re-attaching to a saved session.
+        cancelAnimation()
+        camera = camera.copy(viewportWidth = w.toDouble(), viewportHeight = h.toDouble(), density = density)
     }
 
     // --------------------------------------------------------------------------------------------- commit
@@ -166,8 +192,11 @@ class SketchView(context: Context) : FrameLayout(context) {
 
         when (action) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
-                if (action == MotionEvent.ACTION_DOWN) requestUnbufferedDispatch(ev)
+                if (action == MotionEvent.ACTION_DOWN) { requestUnbufferedDispatch(ev); cancelAnimation() }
                 when {
+                    // Mouse: right or middle drag pans.
+                    isMouse && (ev.isButtonPressed(MotionEvent.BUTTON_SECONDARY) || ev.isButtonPressed(MotionEvent.BUTTON_TERTIARY)) ->
+                        if (mode == Mode.Idle) startNavigation(ev)
                     isStylus || (isMouse && ev.isButtonPressed(MotionEvent.BUTTON_PRIMARY)) -> {
                         if (mode == Mode.Drawing && !drawIsStylus) cancelActiveStroke(ev)
                         if (mode == Mode.Navigating) endNavigation()
@@ -273,9 +302,11 @@ class SketchView(context: Context) : FrameLayout(context) {
         tapStart = SystemClock.uptimeMillis(); tapMaxPointers = 0; tapMoved = 0.0
         for (i in 0 until ev.pointerCount) {
             if (navCount == 2) break
-            if (ev.getToolType(i) == MotionEvent.TOOL_TYPE_FINGER) navIds[navCount++] = ev.getPointerId(i)
+            val t = ev.getToolType(i)
+            if (t == MotionEvent.TOOL_TYPE_FINGER || t == MotionEvent.TOOL_TYPE_MOUSE) navIds[navCount++] = ev.getPointerId(i)
         }
         tapMaxPointers = navCount
+        velocity.reset()
         rebase(ev)
         tapStartCx = lastCx; tapStartCy = lastCy
     }
@@ -296,46 +327,117 @@ class SketchView(context: Context) : FrameLayout(context) {
             // All fingers up: was it a quick two-finger tap?
             val dt = SystemClock.uptimeMillis() - tapStart
             if (tapMaxPointers == 2 && dt < TapMaxMs && tapMoved < TapSlopDp * density) undo()
+            else startFling(ev.eventTime)
             endNavigation()
         } else rebase(ev, excluding = id)
     }
 
-    private fun endNavigation() { mode = Mode.Idle; navCount = 0 }
+    private fun endNavigation() { mode = Mode.Idle; navCount = 0; rotationGesture = null }
 
+    /** Re-anchors the gesture when the set of fingers changes, so nothing jumps. */
     private fun rebase(ev: MotionEvent, excluding: Int = -1) {
         var n = 0; var cx = 0.0; var cy = 0.0
-        val xs = DoubleArray(2); val ys = DoubleArray(2)
         for (k in 0 until navCount) {
             val i = ev.findPointerIndex(navIds[k]); if (i < 0 || navIds[k] == excluding) continue
-            xs[n] = ev.getX(i).toDouble(); ys[n] = ev.getY(i).toDouble(); cx += xs[n]; cy += ys[n]; n++
+            navXs[n] = ev.getX(i).toDouble(); navYs[n] = ev.getY(i).toDouble(); cx += navXs[n]; cy += navYs[n]; n++
         }
         if (n == 0) return
         lastCx = cx / n; lastCy = cy / n
-        if (n == 2) { lastDist = Camera.distance(xs[0], ys[0], xs[1], ys[1]); lastAngle = Camera.angle(xs[0], ys[0], xs[1], ys[1]) }
+        if (n == 2) {
+            lastDist = Camera.distance(navXs[0], navYs[0], navXs[1], navYs[1])
+            lastAngle = Camera.angle(navXs[0], navYs[0], navXs[1], navYs[1])
+            rotationGesture = RotationGesture(startRotation = camera.rotation)
+        } else rotationGesture = null
+        // A different finger set means a different focal point: old velocity samples no longer apply.
+        velocity.reset()
+        velocity.add(ev.eventTime, lastCx, lastCy)
     }
 
     private fun navigate(ev: MotionEvent) {
         var n = 0; var cx = 0.0; var cy = 0.0
-        val xs = DoubleArray(2); val ys = DoubleArray(2)
         for (k in 0 until navCount) {
             val i = ev.findPointerIndex(navIds[k]); if (i < 0) continue
-            xs[n] = ev.getX(i).toDouble(); ys[n] = ev.getY(i).toDouble(); cx += xs[n]; cy += ys[n]; n++
+            navXs[n] = ev.getX(i).toDouble(); navYs[n] = ev.getY(i).toDouble(); cx += navXs[n]; cy += navYs[n]; n++
         }
         if (n == 0) return
         cx /= n; cy /= n
-        var scale = 1.0; var rot = 0.0
+        var scale = 1.0; var rotateBy = 0.0
         if (n == 2) {
-            val d = Camera.distance(xs[0], ys[0], xs[1], ys[1])
-            val a = Camera.angle(xs[0], ys[0], xs[1], ys[1])
+            val d = Camera.distance(navXs[0], navYs[0], navXs[1], navYs[1])
+            val a = Camera.angle(navXs[0], navYs[0], navXs[1], navYs[1])
             if (lastDist > 0) scale = d / lastDist
-            rot = Camera.normalizeAngle(a - lastAngle)
+            val wanted = rotationGesture?.update(Camera.normalizeAngle(a - lastAngle)) ?: camera.rotation
+            rotateBy = Camera.normalizeAngle(wanted - camera.rotation)
             lastDist = d; lastAngle = a
         }
         tapMoved += hypot(cx - lastCx, cy - lastCy) + abs(scale - 1) * 100
-        camera = camera.transformed(lastCx, lastCy, cx, cy, scaleBy = scale, rotateBy = rot)
+        camera = camera.transformed(lastCx, lastCy, cx, cy, scaleBy = scale, rotateBy = rotateBy)
         lastCx = cx; lastCy = cy
+        velocity.add(ev.eventTime, cx, cy)
         publish()
     }
+
+    // ------------------------------------------------------------------------------------- camera animation
+
+    private var animation: Choreographer.FrameCallback? = null
+
+    fun cancelAnimation() {
+        animation?.let { Choreographer.getInstance().removeFrameCallback(it) }
+        animation = null
+    }
+
+    /** Runs [step] every frame with the elapsed seconds until it returns false or another gesture cancels it. */
+    private fun animate(step: (seconds: Double) -> Boolean) {
+        cancelAnimation()
+        val choreographer = Choreographer.getInstance()
+        var startNanos = -1L
+        val callback = object : Choreographer.FrameCallback {
+            override fun doFrame(frameTimeNanos: Long) {
+                if (animation !== this) return
+                if (startNanos < 0) startNanos = frameTimeNanos
+                val keepGoing = step((frameTimeNanos - startNanos) / 1e9)
+                publish()
+                if (keepGoing) choreographer.postFrameCallback(this) else animation = null
+            }
+        }
+        animation = callback
+        choreographer.postFrameCallback(callback)
+    }
+
+    private fun startFling(releaseTime: Long) {
+        val (vx, vy) = velocity.estimate(releaseTime) ?: return
+        val fling = FlingDecay(vx, vy, friction = FlingFriction, stopSpeed = FlingStopDp * density)
+        if (fling.durationSeconds <= 0.0 || hypot(vx, vy) < FlingMinDp * density) return
+        val start = camera
+        val ax = start.viewportWidth / 2; val ay = start.viewportHeight / 2
+        animate { t ->
+            camera = start.transformed(ax, ay, ax + fling.offsetX(t), ay + fling.offsetY(t))
+            !fling.isFinished(t)
+        }
+    }
+
+    /** Smoothly moves the camera to [target] (viewport size is taken from the current camera). */
+    fun animateCameraTo(target: Camera, durationMs: Double = CameraAnimMs) {
+        val from = camera
+        val to = target.copy(viewportWidth = from.viewportWidth, viewportHeight = from.viewportHeight, density = from.density)
+        animate { t ->
+            val p = (t * 1000 / durationMs).coerceIn(0.0, 1.0)
+            camera = interpolateCamera(from, to, easeOutCubic(p))
+            p < 1.0
+        }
+    }
+
+    /** Frames all content (keeping the current rotation); an empty canvas goes back to 100 %. */
+    fun fitToContent() {
+        val b = DoubleArray(4)
+        if (!document.contentBounds(b)) { resetView(); return }
+        animateCameraTo(camera.fitting(b[0], b[1], b[2], b[3], paddingPx = FitPaddingDp * density, maxZoom = FitMaxZoom))
+    }
+
+    /** 100 % and upright, keeping the point in the middle of the screen where it is. */
+    fun resetView() = animateCameraTo(camera.copy(zoom = 1.0, rotation = 0.0))
+
+    fun resetRotation() = animateCameraTo(camera.copy(rotation = 0.0))
 
     // ---------------------------------------------------------------------------------------- eraser/lasso
 
@@ -398,6 +500,7 @@ class SketchView(context: Context) : FrameLayout(context) {
             }
             MotionEvent.ACTION_HOVER_EXIT -> { dry.cursorX = Float.NaN; dry.invalidate(); return true }
             MotionEvent.ACTION_SCROLL -> {
+                cancelAnimation()
                 val v = ev.getAxisValue(MotionEvent.AXIS_VSCROLL).toDouble()
                 val x = ev.x.toDouble(); val y = ev.y.toDouble()
                 camera = if (ev.metaState and android.view.KeyEvent.META_CTRL_ON != 0) camera.transformed(x, y, x, y, rotateBy = v * PI / 36)
@@ -425,10 +528,10 @@ class SketchView(context: Context) : FrameLayout(context) {
         stats = stats.copy(selected = 0); publish()
     }
 
-    fun resetView() { camera = camera.copy(centerX = 0.0, centerY = 0.0, zoom = 1.0, rotation = 0.0); publish() }
 
     /** Adds synthetic content (built off the main thread) and frames it. */
     fun addSynthetic(objs: List<StrokeObject>, extent: Double, genMs: Double) {
+        cancelAnimation()
         val t0 = SystemClock.elapsedRealtimeNanos()
         document.addAll(objs)
         val addMs = (SystemClock.elapsedRealtimeNanos() - t0) / 1e6
@@ -448,6 +551,7 @@ class SketchView(context: Context) : FrameLayout(context) {
      * the spike report (logcat tag PenselSpike).
      */
     fun runBenchmark(durationMs: Long = 8_000) {
+        cancelAnimation()
         val start = camera
         frameTimes.clear()
         val t0 = SystemClock.uptimeMillis()
@@ -536,7 +640,7 @@ class SketchView(context: Context) : FrameLayout(context) {
 
     fun resetFrameStats() { synchronized(frameTimes) { frameTimes.clear() }; publish() }
 
-    fun setFingerDraws(enabled: Boolean) { fingerDraws = enabled; lastStylusTime = -10_000L; publish() }
+    fun changeFingerDraws(enabled: Boolean) { fingerDraws = enabled; lastStylusTime = -10_000L; publish() }
 
     companion object {
         const val Tag = "PenselSpike"
@@ -544,6 +648,13 @@ class SketchView(context: Context) : FrameLayout(context) {
         const val PinchGraceMs = 250L
         const val TapMaxMs = 250L
         const val TapSlopDp = 20.0
+        const val CameraAnimMs = 320.0
+        const val FitPaddingDp = 48.0
+        const val FitMaxZoom = 2.0
+        /** Fling friction per second; ~1/4 s time constant feels like a sheet of paper on a desk. */
+        const val FlingFriction = 4.0
+        const val FlingStopDp = 10.0
+        const val FlingMinDp = 250.0
     }
 }
 
@@ -551,4 +662,43 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
     is ContextWrapper -> baseContext.findActivity()
     else -> null
+}
+
+/** Rounded view state for the zoom indicator. */
+data class ViewInfo(val zoomPercent: Int = 100, val rotationDegrees: Int = 0)
+
+/** Velocity of the gesture's focal point from the samples of the last [WindowMs] (px/s). */
+internal class VelocitySampler {
+    private val t = LongArray(Size); private val x = DoubleArray(Size); private val y = DoubleArray(Size)
+    private var count = 0; private var head = 0
+
+    fun reset() { count = 0; head = 0 }
+
+    fun add(timeMs: Long, px: Double, py: Double) {
+        t[head] = timeMs; x[head] = px; y[head] = py
+        head = (head + 1) % Size
+        if (count < Size) count++
+    }
+
+    /** Null when the fingers rested before lifting (newest sample older than [StaleMs]) or there is too little data. */
+    fun estimate(releaseMs: Long): Pair<Double, Double>? {
+        if (count < 2) return null
+        val newest = (head - 1 + Size) % Size
+        if (releaseMs - t[newest] > StaleMs) return null
+        var oldest = newest
+        for (k in 1 until count) {
+            val i = (newest - k + Size) % Size
+            if (t[newest] - t[i] > WindowMs) break
+            oldest = i
+        }
+        val dt = (t[newest] - t[oldest]) / 1000.0
+        if (dt <= 0.0) return null
+        return (x[newest] - x[oldest]) / dt to (y[newest] - y[oldest]) / dt
+    }
+
+    private companion object {
+        const val Size = 16
+        const val WindowMs = 80L
+        const val StaleMs = 40L
+    }
 }

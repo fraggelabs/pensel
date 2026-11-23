@@ -2,6 +2,8 @@ package app.pensel.feature.canvas
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.pensel.core.engine.SketchController
+import app.pensel.core.engine.SketchSessions
 import app.pensel.core.model.ArtColor
 import app.pensel.core.model.BrushKind
 import app.pensel.core.model.BrushSettings
@@ -54,6 +56,9 @@ class CanvasViewModel(
         },
     )
     val uiState: StateFlow<CanvasUiState> = state.asStateFlow()
+
+    /** Drawing surface handle. Lives here (not in composition) so the document and camera survive rotation. */
+    val sketch = SketchController(SketchSessions.forProject(projectId.value))
 
     init {
         viewModelScope.launch {

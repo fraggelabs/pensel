@@ -65,8 +65,9 @@ import app.pensel.feature.canvas.ui.BrushPanel
 import app.pensel.feature.canvas.ui.ColorPanel
 import app.pensel.feature.canvas.ui.LayersPanel
 import app.pensel.feature.canvas.ui.MorePanel
+import app.pensel.feature.canvas.ui.ZoomChip
 import app.pensel.feature.canvas.ui.SpikeHud
-import app.pensel.feature.canvas.ui.isDebuggable
+import app.pensel.feature.canvas.ui.LocalCanvasDevTools
 import app.pensel.core.engine.InkConfig
 import app.pensel.core.engine.SketchController
 import app.pensel.core.engine.SketchSurface
@@ -90,7 +91,7 @@ fun CanvasRoute(viewModel: CanvasViewModel, onBack: () -> Unit) {
 private fun CanvasScreen(state: CanvasUiState, actions: CanvasViewModel, onBack: () -> Unit) {
     val panels = remember { ExpandingPanelState() }
     val summary = stringResource(R.string.canvas_summary, state.projectName, state.layers.size)
-    val sketch = remember { SketchController() }
+    val sketch = actions.sketch
     val inkConfig = InkConfig(
         tool = state.tool,
         brush = state.activeBrush,
@@ -104,7 +105,7 @@ private fun CanvasScreen(state: CanvasUiState, actions: CanvasViewModel, onBack:
         DarkSystemBarIcons()
         // The artwork surface: camera-driven paper, dry ink and front-buffered wet ink (phase 1b spike engine).
         SketchSurface(sketch, inkConfig, Modifier.fillMaxSize().semantics { contentDescription = summary })
-        if (LocalInspectionMode.current.not() && isDebuggable()) {
+        if (LocalInspectionMode.current.not() && LocalCanvasDevTools.current) {
             Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(Spacing.chromeInset)) {
                 SpikeHud(sketch, Modifier.align(Alignment.TopCenter).padding(top = 64.dp))
             }
@@ -151,6 +152,13 @@ private fun LargeChrome(state: CanvasUiState, actions: CanvasViewModel, panels: 
                 MoreButton(state, actions, panels, PanelPlacement.Below)
             }
         }
+
+        ZoomChip(
+            sketch.viewInfo,
+            onReset = sketch::resetView,
+            onFit = sketch::fitToContent,
+            Modifier.align(if (state.handedness == Handedness.Right) Alignment.BottomEnd else Alignment.BottomStart),
+        )
 
         FloatingChrome(Modifier.align(railAlignment)) {
             ToolIndicatorHost(selectedKey = state.tool, modifier = Modifier.padding(Spacing.s)) {
@@ -200,10 +208,15 @@ private fun UndoRedo(onUndo: () -> Unit) {
 @Composable
 private fun CompactChrome(state: CanvasUiState, actions: CanvasViewModel, panels: ExpandingPanelState, sketch: SketchController, onBack: () -> Unit) {
     Box(Modifier.fillMaxSize()) {
-        Row(Modifier.align(Alignment.TopStart), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier.align(Alignment.TopStart),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+        ) {
             FloatingChrome(shape = CircleShape) {
                 ChromeIconButton(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.canvas_back), onClick = onBack)
             }
+            ZoomChip(sketch.viewInfo, onReset = sketch::resetView, onFit = sketch::fitToContent)
         }
         FloatingChrome(Modifier.align(Alignment.TopEnd)) {
             Row(Modifier.padding(horizontal = Spacing.xs), verticalAlignment = Alignment.CenterVertically) {
@@ -322,11 +335,16 @@ private fun MoreButton(state: CanvasUiState, actions: CanvasViewModel, panels: E
         contentDescription = stringResource(R.string.canvas_more),
         placement = placement,
         panelContent = {
+            val sketch = actions.sketch
             MorePanel(
                 background = state.background,
                 handedness = state.handedness,
+                rotated = sketch.viewInfo.rotationDegrees != 0,
                 onBackground = actions::setBackground,
                 onHandedness = actions::setHandedness,
+                onFit = { panels.close(); sketch.fitToContent() },
+                onResetView = { panels.close(); sketch.resetView() },
+                onResetRotation = { panels.close(); sketch.resetRotation() },
                 onHideChrome = {
                     panels.close()
                     actions.setChromeHidden(true)

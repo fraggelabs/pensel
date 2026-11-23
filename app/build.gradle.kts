@@ -17,6 +17,17 @@ android {
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
+        // Release-like (R8, not debuggable) but debug-signed, with the canvas measurement HUD: for performance
+        // numbers on device. Library modules fall back to their release variant.
+        create("benchmark") {
+            initWith(getByName("release"))
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += listOf("release")
+            applicationIdSuffix = ".benchmark"
+        }
+    }
+    buildFeatures {
+        buildConfig = true
     }
     androidResources {
         generateLocaleConfig = true

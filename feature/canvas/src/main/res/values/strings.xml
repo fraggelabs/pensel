@@ -37,6 +37,11 @@
     <string name="more_right_handed">Right-handed</string>
     <string name="more_left_handed">Left-handed</string>
     <string name="more_hide_ui">Hide interface</string>
+    <string name="more_view">View</string>
+    <string name="view_fit">Show whole drawing</string>
+    <string name="view_reset">Actual size (100 %)</string>
+    <string name="view_reset_rotation">Straighten page</string>
+    <string name="zoom_indicator">Zoom %1$d %%, rotation %2$d°. Tap to reset or fit the view.</string>
     <string name="background_blank">Blank</string>
     <string name="background_dots">Dots</string>
     <string name="background_grid">Grid</string>

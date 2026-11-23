@@ -28,6 +28,10 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material.icons.rounded.FitScreen
+import androidx.compose.material.icons.rounded.CenterFocusStrong
+import androidx.compose.material.icons.rounded.Rotate90DegreesCcw
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -260,11 +264,21 @@ internal fun LayersPanel(
 internal fun MorePanel(
     background: CanvasBackground,
     handedness: Handedness,
+    rotated: Boolean,
     onBackground: (CanvasBackground) -> Unit,
     onHandedness: (Handedness) -> Unit,
+    onFit: () -> Unit,
+    onResetView: () -> Unit,
+    onResetRotation: () -> Unit,
     onHideChrome: () -> Unit,
 ) {
     Column(Modifier.padding(PanelPadding)) {
+        SectionLabel(stringResource(R.string.more_view))
+        Spacer(Modifier.height(Spacing.xs))
+        MenuRow(Icons.Rounded.FitScreen, stringResource(R.string.view_fit), onFit)
+        MenuRow(Icons.Rounded.CenterFocusStrong, stringResource(R.string.view_reset), onResetView)
+        MenuRow(Icons.Rounded.Rotate90DegreesCcw, stringResource(R.string.view_reset_rotation), onResetRotation, enabled = rotated)
+        HorizontalDivider(Modifier.padding(vertical = Spacing.m))
         SectionLabel(stringResource(R.string.more_background))
         Spacer(Modifier.height(Spacing.s))
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
@@ -292,17 +306,24 @@ internal fun MorePanel(
             }
         }
         HorizontalDivider(Modifier.padding(vertical = Spacing.m))
-        Surface(
-            onClick = onHideChrome,
-            shape = RoundedCornerShape(Radii.m),
-            color = Color.Transparent,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Row(Modifier.padding(Spacing.m), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Rounded.VisibilityOff, contentDescription = null)
-                Spacer(Modifier.width(Spacing.m))
-                Text(stringResource(R.string.more_hide_ui), style = MaterialTheme.typography.bodyLarge)
-            }
+        MenuRow(Icons.Rounded.VisibilityOff, stringResource(R.string.more_hide_ui), onHideChrome)
+    }
+}
+
+@Composable
+private fun MenuRow(icon: ImageVector, label: String, onClick: () -> Unit, enabled: Boolean = true) {
+    Surface(
+        onClick = onClick,
+        enabled = enabled,
+        shape = RoundedCornerShape(Radii.m),
+        color = Color.Transparent,
+        contentColor = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(Modifier.padding(Spacing.m), verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, contentDescription = null)
+            Spacer(Modifier.width(Spacing.m))
+            Text(label, style = MaterialTheme.typography.bodyLarge)
         }
     }
 }

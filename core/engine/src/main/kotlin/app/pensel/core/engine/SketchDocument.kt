@@ -122,6 +122,23 @@ class SketchDocument {
 
     fun removeLast(): StrokeObject? = order.lastOrNull()?.also(::remove)
 
+    /**
+     * World bounds of all content as minX, minY, maxX, maxY in [out]; false when the document is empty.
+     * Derived from the chunks' bounds, so it costs O(chunks).
+     */
+    fun contentBounds(out: DoubleArray): Boolean {
+        var x0 = Double.POSITIVE_INFINITY; var y0 = Double.POSITIVE_INFINITY
+        var x1 = Double.NEGATIVE_INFINITY; var y1 = Double.NEGATIVE_INFINITY
+        for (c in chunks.values) {
+            if (c.strokes.isEmpty()) continue
+            if (c.minX < x0) x0 = c.minX; if (c.minY < y0) y0 = c.minY
+            if (c.maxX > x1) x1 = c.maxX; if (c.maxY > y1) y1 = c.maxY
+        }
+        if (x0 > x1) return false
+        out[0] = x0; out[1] = y0; out[2] = x1; out[3] = y1
+        return true
+    }
+
     fun clear() {
         chunks.values.forEach { it.node?.discardDisplayList() }
         chunks.clear(); order.clear(); maxExtent = 0.0

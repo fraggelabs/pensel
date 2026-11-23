@@ -1,6 +1,5 @@
 package app.pensel.feature.canvas.ui
 
-import android.content.pm.ApplicationInfo
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -17,8 +16,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
+
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import app.pensel.core.designsystem.component.FloatingChrome
@@ -26,12 +26,14 @@ import app.pensel.core.designsystem.theme.Spacing
 import app.pensel.core.engine.SketchController
 import kotlinx.coroutines.launch
 
-@Composable
-internal fun isDebuggable(): Boolean =
-    LocalContext.current.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
+/**
+ * True in builds that show developer tools on the canvas (the measurement HUD): debug and the non-debuggable
+ * "benchmark" build. Provided by the app module, which knows its build type.
+ */
+val LocalCanvasDevTools = staticCompositionLocalOf { false }
 
 /**
- * Phase 1b measurement panel (debug builds only, deliberately not localised): synthetic content, the scripted
+ * Phase 1b measurement panel (developer builds only, deliberately not localised): synthetic content, the scripted
  * benchmark and live frame-time percentiles. Removed when the spike engine graduates in phase 2/3.
  */
 @Composable
