@@ -166,6 +166,7 @@ internal class DocumentFile(val file: File) {
     fun write(changes: DocumentChanges, now: Long) = use { db -> write(db, changes, now) }
 
     fun write(db: SQLiteDatabase, changes: DocumentChanges, now: Long) {
+        syncedMetaChanged = false
         db.beginTransaction()
         try {
             val deleted = LinkedHashSet<Long>(changes.deletedIds)
@@ -210,7 +211,7 @@ internal class DocumentFile(val file: File) {
                 }
             }
             changes.layers?.let { writeLayers(db, it, now) }
-            changes.meta?.let { writeMeta(db, it) }
+            changes.meta?.let { writeMeta(db, it, now) }
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()
@@ -253,14 +254,30 @@ internal class DocumentFile(val file: File) {
         }
     }
 
-    fun writeName(name: String) = use { db -> putMeta(db, KeyName, name) }
+    /** Did a synced setting (name, paper) change in the last [write] or [writeName]? */
+    var syncedMetaChanged = false
+        private set
 
-    private fun writeMeta(db: SQLiteDatabase, meta: DocumentMeta) {
-        meta.name?.let { putMeta(db, KeyName, it) }
+    fun writeName(name: String, now: Long) = use { db ->
+        syncedMetaChanged = false
+        putSynced(db, KeyName, name, now)
+    }
+
+    private fun writeMeta(db: SQLiteDatabase, meta: DocumentMeta, now: Long) {
+        meta.name?.let { putSynced(db, KeyName, it, now) }
         putMeta(db, KeyCamera, "${meta.centerX};${meta.centerY};${meta.zoom};${meta.rotation}")
         putMeta(db, KeyBackground, meta.background.name)
-        putMeta(db, KeyPaper, "%08X".format(meta.paper))
+        putSynced(db, KeyPaper, "%08X".format(meta.paper), now)
         meta.activeLayer?.let { putMeta(db, KeyActiveLayer, it.value) }
+    }
+
+    /** A setting that syncs between devices: stamped with [now] when its value actually changes (decision 0010). */
+    private fun putSynced(db: SQLiteDatabase, key: String, value: String, now: Long) {
+        val old = db.rawQuery("SELECT value FROM meta WHERE key = ?", arrayOf(key)).use { if (it.moveToFirst()) it.getString(0) else null }
+        if (old == value) return
+        putMeta(db, key, value)
+        putMeta(db, modifiedKey(key), now.toString())
+        syncedMetaChanged = true
     }
 
     private fun putMeta(db: SQLiteDatabase, key: String, value: String) {
@@ -295,11 +312,15 @@ internal class DocumentFile(val file: File) {
     companion object {
         const val Version = 2
         private const val Tag = "PenselStorage"
-        private const val KeyName = "name"
+        const val KeyName = "name"
         private const val KeyCamera = "camera"
         private const val KeyBackground = "background"
         private const val KeyActiveLayer = "active_layer"
-        private const val KeyPaper = "paper"
+        const val KeyPaper = "paper"
+
+        /** Settings that sync between devices; the rest of meta (camera, background, active layer) is per device. */
+        val SyncedMeta = listOf(KeyName, KeyPaper)
+        fun modifiedKey(key: String) = "modified:$key"
 
         fun objectKey(id: Long) = "o:$id"
         fun layerKey(id: String) = "l:$id"

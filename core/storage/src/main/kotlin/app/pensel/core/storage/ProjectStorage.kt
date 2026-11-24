@@ -15,7 +15,10 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 import java.io.File
@@ -42,9 +45,25 @@ class ProjectStorage(
     private val rows = LinkedHashMap<ProjectId, ProjectSummary>()
     private val state = MutableStateFlow<List<ProjectSummary>?>(null)
     private val queue = Channel<suspend () -> Unit>(Channel.UNLIMITED)
+    private val sync = HashMap<ProjectId, SyncRecord>()
+    private val syncState = MutableStateFlow<Map<ProjectId, SyncRecord>>(emptyMap())
+    private val changes = MutableSharedFlow<ProjectId>(extraBufferCapacity = 64)
+    private val openDrawings: MutableSet<ProjectId> = java.util.concurrent.ConcurrentHashMap.newKeySet()
 
     /** Most recently modified first; emits once the index has been read. */
     override val projects: Flow<List<ProjectSummary>> = state.filterNotNull()
+
+    /** Sync state of every drawing, including deleted ones whose delete has not been uploaded (decision 0010). */
+    val syncRecords: StateFlow<Map<ProjectId, SyncRecord>> = syncState
+
+    /** Emits a drawing's id whenever something that syncs changed locally (to schedule a sync). */
+    val localChanges: SharedFlow<ProjectId> = changes
+
+    /**
+     * Called on the storage thread after a drawing's file was changed by sync, so cached in-memory copies of it
+     * can be dropped before it is opened again.
+     */
+    @Volatile var onExternalChange: ((ProjectId) -> Unit)? = null
 
     init {
         scope.launch(dispatcher) { for (job in queue) job() }
@@ -80,6 +99,26 @@ class ProjectStorage(
         rows[p.id] = p
     }
 
+    private fun putSync(r: SyncRecord) {
+        index.putSync(r)
+        sync[r.id] = r
+        syncState.value = HashMap(sync)
+    }
+
+    private fun dropSync(id: ProjectId) {
+        index.deleteSync(id)
+        sync.remove(id)
+        syncState.value = HashMap(sync)
+    }
+
+    /** Something that syncs changed: stamp it (strictly later than before) and announce it. */
+    private fun touch(id: ProjectId) {
+        val old = sync[id]
+        val now = maxOf(clock(), (old?.changed ?: 0) + 1)
+        putSync(old?.copy(changed = now, deletedAt = null) ?: SyncRecord(id, now))
+        changes.tryEmit(id)
+    }
+
     /**
      * Makes the index match the folders: a folder without an entry (the index was lost) is listed again, with the
      * name stored in its file; an entry without a folder is dropped. Leftover temporary files are removed.
@@ -106,6 +145,16 @@ class ProjectStorage(
             )
             Log.w(Tag, "re-indexed drawing $id")
         }
+        // Sync records: drawings from before sync (or re-indexed) get one, so the first sync uploads them; a
+        // drawing whose folder is gone counts as deleted.
+        sync.clear()
+        sync.putAll(index.syncRecords())
+        for ((id, row) in rows) if (id !in sync) putSync(SyncRecord(id, row.modifiedAtMillis))
+        for ((id, r) in sync.toMap()) {
+            if (id in rows || r.deletedAt != null) continue
+            if (r.remoteId == null) dropSync(id) else putSync(r.copy(deletedAt = clock(), changed = r.changed + 1))
+        }
+        syncState.value = HashMap(sync)
         publish()
     }
 
@@ -113,17 +162,19 @@ class ProjectStorage(
 
     override suspend fun create(name: String): ProjectId = enqueue {
         val id = ProjectId(UUID.randomUUID().toString())
-        documentFile(id).writeName(name)
+        documentFile(id).writeName(name, clock())
         val now = clock()
         put(ProjectSummary(id, name, now, now, objectCount = 0, layerCount = 1))
+        touch(id)
         publish()
         id
     }.await()
 
     override suspend fun rename(id: ProjectId, name: String) = enqueue {
         val row = rows[id] ?: return@enqueue
-        documentFile(id).writeName(name)
+        documentFile(id).writeName(name, clock())
         put(row.copy(name = name, modifiedAtMillis = clock()))
+        touch(id)
         publish()
     }.await()
 
@@ -134,7 +185,7 @@ class ProjectStorage(
         try {
             val src = documentFile(id)
             if (src.file.exists()) src.copyTo(documentFile(copy).file)
-            documentFile(copy).writeName(copyName)
+            documentFile(copy).writeName(copyName, clock())
             if (thumbnailFile(id).exists()) thumbnailFile(id).copyTo(thumbnailFile(copy), overwrite = true)
         } catch (e: Exception) {
             dir(copy).deleteRecursively()
@@ -142,6 +193,7 @@ class ProjectStorage(
         }
         val now = clock()
         put(source.copy(id = copy, name = copyName, createdAtMillis = now, modifiedAtMillis = now, thumbnailVersion = if (thumbnailFile(copy).exists()) 1 else 0))
+        touch(copy)
         publish()
         copy
     }.await()
@@ -150,6 +202,12 @@ class ProjectStorage(
         index.delete(id)
         rows.remove(id)
         dir(id).deleteRecursively()
+        // A drawing that was never uploaded is simply gone; otherwise the delete has to reach the remote copy.
+        val r = sync[id]
+        if (r?.remoteId == null) dropSync(id) else {
+            putSync(r.copy(deletedAt = clock(), changed = maxOf(clock(), r.changed + 1)))
+            changes.tryEmit(id)
+        }
         publish()
     }.await()
 
@@ -165,11 +223,13 @@ class ProjectStorage(
         // A drawing deleted meanwhile stays deleted: never recreate its folder.
         val row = rows[id] ?: return@enqueue
         val c = changes()
-        documentFile(id).write(c, clock())
+        val doc = documentFile(id)
+        doc.write(c, clock())
         if (c.contentChanged) {
             put(row.copy(modifiedAtMillis = clock(), objectCount = c.strokeCount, layerCount = c.layerCount))
             publish()
         }
+        if (c.contentChanged || doc.syncedMetaChanged) touch(id)
     }
 
     override fun saveThumbnail(id: ProjectId, png: ByteArray?): Deferred<Unit> = enqueue {
@@ -191,6 +251,124 @@ class ProjectStorage(
         if (rows[id] == null) return@enqueue
         val doc = documentFile(id)
         if (doc.file.exists()) doc.copyTo(backupFile(id))
+    }
+
+    // ------------------------------------------------------------------------------------------------- Sync
+
+    /** The canvas has this drawing open (or closed it): sync leaves open drawings alone (decision 0010 D5). */
+    fun setOpen(id: ProjectId, open: Boolean) {
+        if (open) openDrawings += id else openDrawings -= id
+    }
+
+    fun isOpen(id: ProjectId): Boolean = id in openDrawings
+
+    /** A drawing to upload: its file (a consistent copy at [target]), thumbnail and the change it contains. */
+    class Upload(val record: SyncRecord, val name: String, val thumbnail: File?)
+
+    /** Copies the drawing's file to [target] for upload, or null if it no longer exists. */
+    suspend fun exportForUpload(id: ProjectId, target: File): Upload? = enqueue {
+        val row = rows[id] ?: return@enqueue null
+        val record = sync[id] ?: return@enqueue null
+        val doc = documentFile(id)
+        if (!doc.file.exists()) doc.writeName(row.name, clock())
+        doc.copyTo(target)
+        Upload(record, row.name, thumbnailFile(id).takeIf { it.exists() })
+    }.await()
+
+    /**
+     * The remote copy now holds change [change] (an upload, or a merge that left nothing to upload) in remote
+     * version [remoteVersion]. Later local changes stay pending.
+     */
+    suspend fun markSynced(id: ProjectId, change: Long, remoteId: String, remoteVersion: Long) = enqueue {
+        val r = sync[id] ?: return@enqueue
+        if (r.deletedAt != null && change == r.changed) { dropSync(id); return@enqueue }
+        putSync(r.copy(syncedChange = change, remoteId = remoteId, remoteVersion = remoteVersion))
+    }.await()
+
+    /** The deleted drawing's remote copy is gone (or marked deleted): forget it. */
+    suspend fun forget(id: ProjectId) = enqueue { if (id !in rows) dropSync(id) }.await()
+
+    /**
+     * Merges another device's copy ([remote]) into the local drawing. Returns null (and changes nothing) if the
+     * drawing is open on the canvas or no longer exists here.
+     */
+    suspend fun mergeRemote(id: ProjectId, remote: File, thumbnail: File?, remoteId: String, remoteVersion: Long): MergeResult? = enqueue {
+        val row = rows[id] ?: return@enqueue null
+        if (id in openDrawings) return@enqueue null
+        val doc = documentFile(id)
+        val result = doc.mergeFrom(remote)
+        val r = sync[id] ?: SyncRecord(id, clock())
+        if (result.localChanged) {
+            onExternalChange?.invoke(id)
+            if (thumbnail != null) installThumbnail(id, thumbnail)
+            put(readSummary(id, row).copy(modifiedAtMillis = clock()))
+            publish()
+        }
+        // Nothing to upload: the remote copy is this device's state. Otherwise the change stays pending.
+        if (!result.remoteOutdated) putSync(r.copy(syncedChange = r.changed, remoteId = remoteId, remoteVersion = remoteVersion))
+        else putSync(r.copy(changed = maxOf(clock(), r.changed + 1), remoteId = remoteId, remoteVersion = remoteVersion))
+        result
+    }.await()
+
+    /** A drawing made on another device: adds it here, as downloaded. */
+    suspend fun importRemote(id: ProjectId, remote: File, thumbnail: File?, remoteId: String, remoteVersion: Long, modifiedAt: Long) = enqueue {
+        if (id in rows) return@enqueue
+        val target = documentFile(id).file
+        target.parentFile?.mkdirs()
+        remote.copyTo(File(target.parentFile, "$DocumentName.tmp"), overwrite = true).let { tmp ->
+            if (!tmp.renameTo(target)) { tmp.delete(); throw IOException("could not move $tmp to $target") }
+        }
+        // Checks and upgrades the file; a broken download is not added.
+        try {
+            documentFile(id).read()
+        } catch (e: Exception) {
+            dir(id).deleteRecursively()
+            throw e
+        }
+        if (thumbnail != null) installThumbnail(id, thumbnail)
+        val base = ProjectSummary(id, RecoveredName, modifiedAt, modifiedAt, 0, 1, thumbnailVersion = if (thumbnailFile(id).exists()) 1 else 0)
+        put(readSummary(id, base))
+        val change = clock()
+        putSync(SyncRecord(id, change, change, remoteId, remoteVersion))
+        publish()
+    }.await()
+
+    /**
+     * Another device deleted this drawing at [deletedAt]. It is deleted here too, unless it changed here after
+     * that (then it stays and is uploaded again) or is open. Returns whether it was deleted.
+     */
+    suspend fun applyRemoteDelete(id: ProjectId, deletedAt: Long): Boolean = enqueue {
+        val r = sync[id]
+        if (id in openDrawings) return@enqueue false
+        if (r != null && r.pending && r.changed > deletedAt) return@enqueue false
+        onExternalChange?.invoke(id)
+        index.delete(id)
+        rows.remove(id)
+        dir(id).deleteRecursively()
+        dropSync(id)
+        publish()
+        true
+    }.await()
+
+    private fun installThumbnail(id: ProjectId, png: File) {
+        val target = thumbnailFile(id)
+        val tmp = File(target.parentFile, "$ThumbnailName.tmp")
+        png.copyTo(tmp, overwrite = true)
+        if (!tmp.renameTo(target)) tmp.delete()
+    }
+
+    /** Name and counts read back from the file (after sync changed it). */
+    private fun readSummary(id: ProjectId, row: ProjectSummary): ProjectSummary {
+        val (name, objects, layers) = documentFile(id).use { db ->
+            val name = db.rawQuery("SELECT value FROM meta WHERE key = 'name'", null).use { if (it.moveToFirst()) it.getString(0) else null }
+            val objects = db.rawQuery("SELECT COUNT(*) FROM objects", null).use { it.moveToFirst(); it.getInt(0) }
+            val layers = db.rawQuery("SELECT COUNT(*) FROM layers", null).use { it.moveToFirst(); it.getInt(0) }
+            Triple(name, objects, layers)
+        }
+        return row.copy(
+            name = name ?: row.name, objectCount = objects, layerCount = layers.coerceAtLeast(1),
+            thumbnailVersion = if (thumbnailFile(id).exists()) row.thumbnailVersion + 1 else 0,
+        )
     }
 
     /** Resolves once everything requested so far has been written (tests, and before the process may be killed). */
