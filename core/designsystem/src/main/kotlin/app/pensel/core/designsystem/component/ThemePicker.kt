@@ -19,6 +19,24 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import app.pensel.core.designsystem.R
 import app.pensel.core.designsystem.theme.LocalThemeChoice
+import app.pensel.core.designsystem.theme.LocalPro
+import app.pensel.core.designsystem.theme.Accent
+import app.pensel.core.designsystem.theme.swatch
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import app.pensel.core.designsystem.theme.Radii
 import app.pensel.core.designsystem.theme.ThemeMode
 import app.pensel.core.designsystem.theme.ColorSource
@@ -81,6 +99,16 @@ fun ThemeMenuButton(modifier: Modifier = Modifier) {
                     )
                 }
             }
+            if (choice.colors == ColorSource.Pensel || !systemColorsAvailable) {
+                HorizontalDivider()
+                Text(
+                    stringResource(R.string.accent_title),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 12.dp, top = 8.dp, end = 12.dp),
+                )
+                AccentPicker(Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
+            }
         }
     }
 }
@@ -107,5 +135,60 @@ private fun ColorSource.menuLabel(): String = stringResource(
     when (this) {
         ColorSource.Pensel -> R.string.colors_pensel_menu
         ColorSource.System -> R.string.colors_system_menu
+    },
+)
+
+/**
+ * The accent colours as a row of swatches (decision 0011). Pro accents show a lock until Pro is unlocked; tapping one
+ * then opens the Pro sheet. Hidden while the system's Material You colours are in use (they bring their own accent).
+ */
+@Composable
+fun AccentPicker(modifier: Modifier = Modifier) {
+    val choice = LocalThemeChoice.current
+    if (choice.colors == ColorSource.System && systemColorsAvailable) return
+    val pro = LocalPro.current
+    val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        Accent.entries.forEach { accent ->
+            val locked = accent.pro && !pro.unlocked
+            val selected = accent == choice.accent
+            val name = if (locked) stringResource(R.string.accent_locked, accent.label()) else accent.label()
+            Box(
+                Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .selectable(selected = selected, role = Role.RadioButton) {
+                        if (locked) pro.onUnlock() else choice.onAccentChange(accent)
+                    }
+                    .semantics { contentDescription = name },
+                contentAlignment = Alignment.Center,
+            ) {
+                val ring = if (selected) MaterialTheme.colorScheme.onSurface else Color.Transparent
+                Box(
+                    Modifier.size(40.dp).border(2.dp, ring, CircleShape).padding(4.dp).clip(CircleShape)
+                        .background(accent.swatch(dark)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    val onSwatch = if (accent.swatch(dark).luminance() > 0.4f) Color.Black else Color.White
+                    when {
+                        locked -> Icon(Icons.Rounded.Lock, contentDescription = null, tint = onSwatch.copy(alpha = 0.8f), modifier = Modifier.size(14.dp))
+                        selected -> Icon(Icons.Rounded.Check, contentDescription = null, tint = onSwatch, modifier = Modifier.size(18.dp))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun Accent.label(): String = stringResource(
+    when (this) {
+        Accent.Turquoise -> R.string.accent_turquoise
+        Accent.Indigo -> R.string.accent_indigo
+        Accent.Petrol -> R.string.accent_petrol
+        Accent.Forest -> R.string.accent_forest
+        Accent.Violet -> R.string.accent_violet
+        Accent.Amber -> R.string.accent_amber
+        Accent.Graphite -> R.string.accent_graphite
     },
 )

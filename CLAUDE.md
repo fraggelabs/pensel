@@ -11,6 +11,7 @@ Material 3 Expressive, androidx.ink. Package `app.pensel`. Decisions and measure
 | `:core:model` | Pure Kotlin/JVM: camera and affine maths, `CommandHistory`, tools and brush specs, document records, `ObjectIdGenerator`, `AutosaveScheduler`, `ExportPlanner`. Fast JVM tests |
 | `:core:engine` | Everything Ink: `SketchView`/`DryInkView` (input, rendering), `SketchDocument` (layers → batches), commands, `BrushCatalog`, `DocumentCodec`, `SketchRasterizer` |
 | `:core:storage` | `ProjectStorage` (gallery index + one SQLite file per drawing), `DocumentFile` (format, migrations, recovery), `AppSettings` (DataStore) |
+| `:core:billing` | Pensel Pro (decision 0011): `ProManager` (Play Billing, one-time product `pensel_pro`, cached answer, debug developer switch). Sync and the Pro accents gate on `unlocked` |
 | `:core:sync` | Google Drive sync (decision 0010): `SyncEngine` (one pass: upload, download, merge, deletes), `DriveRemoteStore` (REST v3, app folder), `DriveAuth` (`AuthorizationClient`), `SyncManager` + `SyncWorker` (WorkManager, status). The merge decision itself is `SyncMerge` in `:core:model`; applying it is `DocumentFile.mergeFrom` |
 | `:core:designsystem` | Tokens, `PenselTheme`, `ToolGroup`, `ExpandingToolButton`/panels, `ChoiceGroup`, theme picker |
 | `:feature:gallery`, `:feature:canvas` | Screens and ViewModels |
@@ -42,6 +43,7 @@ The JDK is the one bundled with Android Studio (none on PATH):
 export JAVA_HOME="/c/Program Files/Android/Android Studio/jbr"
 ./gradlew assembleDebug test lintDebug                      # what CI runs
 ./gradlew assembleBenchmark                                 # app.pensel.benchmark: release-like + dev HUD, for measurements
+./gradlew :app:bundleRelease                               # Play upload (AAB), signed with the upload key in keystore.properties (local, never committed)
 ```
 - **Instrumented tests:** run them on the tablet, not in CI:
   `ANDROID_SERIAL=<device> ./gradlew :core:storage:connectedDebugAndroidTest :core:sync:connectedDebugAndroidTest :core:engine:connectedDebugAndroidTest`.

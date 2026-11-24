@@ -101,6 +101,54 @@ internal val PenselLightColors: ColorScheme = with(Tones) {
     )
 }
 
+/**
+ * The accent: the one selection colour (`SelectionColors`) and Material's primary roles. Turquoise is free; the others
+ * are Pensel Pro (decision 0011). Every accent is checked like turquoise (decision 0009): the accent has at least
+ * 3:1 against the panels in both themes, and the text on it at least 4.5:1.
+ */
+enum class Accent {
+    Turquoise, Indigo, Petrol, Forest, Violet, Amber, Graphite;
+
+    val pro: Boolean get() = this != Turquoise
+}
+
+/** Primary roles of one accent in one theme: accent, text on it, container, text on the container, inverse. */
+private class AccentRoles(val primary: Color, val onPrimary: Color, val container: Color, val onContainer: Color, val inverse: Color)
+
+private fun Long.c() = Color(this)
+
+private fun accentRoles(accent: Accent, dark: Boolean): AccentRoles = when (accent) {
+    Accent.Turquoise -> if (dark) AccentRoles(Tones.teal80, Tones.teal20, Tones.teal30, Tones.teal90, Tones.teal50)
+    else AccentRoles(Tones.teal50, Tones.teal10, Tones.teal90, Tones.teal30, Tones.teal80)
+    Accent.Indigo -> if (dark) AccentRoles(0xFFBAC3FF.c(), 0xFF1A2478.c(), 0xFF343E9E.c(), 0xFFDFE0FF.c(), 0xFF4C57C8.c())
+    else AccentRoles(0xFF4C57C8.c(), 0xFFFFFFFF.c(), 0xFFDFE0FF.c(), 0xFF343E9E.c(), 0xFFBAC3FF.c())
+    Accent.Petrol -> if (dark) AccentRoles(0xFF86D2E8.c(), 0xFF00363F.c(), 0xFF004E5E.c(), 0xFFB8EAF8.c(), 0xFF1D6A7E.c())
+    else AccentRoles(0xFF1D6A7E.c(), 0xFFFFFFFF.c(), 0xFFB8EAF8.c(), 0xFF004E5E.c(), 0xFF86D2E8.c())
+    Accent.Forest -> if (dark) AccentRoles(0xFF9AD7A1.c(), 0xFF00391A.c(), 0xFF12522A.c(), 0xFFB6F1BC.c(), 0xFF2E7340.c())
+    else AccentRoles(0xFF2E7340.c(), 0xFFFFFFFF.c(), 0xFFB6F1BC.c(), 0xFF12522A.c(), 0xFF9AD7A1.c())
+    Accent.Violet -> if (dark) AccentRoles(0xFFD3BBFF.c(), 0xFF3B1E78.c(), 0xFF5A2FA3.c(), 0xFFEBDDFF.c(), 0xFF7449BF.c())
+    else AccentRoles(0xFF7449BF.c(), 0xFFFFFFFF.c(), 0xFFEBDDFF.c(), 0xFF5A2FA3.c(), 0xFFD3BBFF.c())
+    // Amber keeps dark text in both themes; in light theme it is as light as 3:1 against the panels allows.
+    Accent.Amber -> if (dark) AccentRoles(0xFFFFC764.c(), 0xFF422C00.c(), 0xFF5F4100.c(), 0xFFFFDEA6.c(), 0xFFB67E00.c())
+    else AccentRoles(0xFFB67E00.c(), 0xFF201400.c(), 0xFFFFDEA6.c(), 0xFF5F4100.c(), 0xFFFFC764.c())
+    Accent.Graphite -> if (dark) AccentRoles(0xFFC4C7D1.c(), 0xFF2E3138.c(), 0xFF454952.c(), 0xFFE0E2EC.c(), 0xFF4A4E57.c())
+    else AccentRoles(0xFF4A4E57.c(), 0xFFFFFFFF.c(), 0xFFDEE2EC.c(), 0xFF353943.c(), 0xFFC4C7D1.c())
+}
+
+/** The swatch shown for [this] accent in pickers (its light-theme or dark-theme accent). */
+fun Accent.swatch(dark: Boolean): Color = accentRoles(this, dark).primary
+
+/** Pensel's own scheme with [accent]. */
+internal fun penselColors(dark: Boolean, accent: Accent): ColorScheme {
+    val base = if (dark) PenselDarkColors else PenselLightColors
+    if (accent == Accent.Turquoise) return base
+    val a = accentRoles(accent, dark)
+    return base.copy(
+        primary = a.primary, onPrimary = a.onPrimary, primaryContainer = a.container, onPrimaryContainer = a.onContainer,
+        inversePrimary = a.inverse, surfaceTint = a.primary,
+    )
+}
+
 internal val PenselDarkColors: ColorScheme = with(Tones) {
     darkColorScheme(
         primary = teal80, onPrimary = teal20, primaryContainer = teal30, onPrimaryContainer = teal90,

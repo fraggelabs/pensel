@@ -46,7 +46,7 @@ Date: 2026-11-23 · Status: proposed (awaiting review)
 - Colour swatches (palette, paper) no longer get Material's tonal-elevation tint; the white swatch had turned mint
   inside the panel.
 
-## Pro accents (phase 9, planned)
+## Pro accents (phase 9, decision 0011)
 Six extra accents, each a full checked scheme: indigo, petrol, forest, violet, amber (dark text), graphite. No red
 (it clashes with the error colour) and no pure yellow (it fails contrast).
 

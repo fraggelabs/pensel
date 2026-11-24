@@ -68,6 +68,9 @@ import app.pensel.core.designsystem.component.SelectionColors
 import app.pensel.core.designsystem.component.ChoiceGroup
 import app.pensel.core.designsystem.component.ThemeChoiceGroup
 import app.pensel.core.designsystem.component.ColorSourceChoiceGroup
+import app.pensel.core.designsystem.component.AccentPicker
+import app.pensel.core.designsystem.theme.LocalThemeChoice
+import app.pensel.core.designsystem.theme.ColorSource
 import app.pensel.core.designsystem.theme.systemColorsAvailable
 import app.pensel.core.designsystem.theme.Radii
 import app.pensel.core.designsystem.theme.Spacing
@@ -545,6 +548,11 @@ internal fun MorePanel(
             SectionLabel(stringResource(app.pensel.core.designsystem.R.string.colors_title))
             Spacer(Modifier.height(Spacing.s))
             ColorSourceChoiceGroup()
+        }
+        if (LocalThemeChoice.current.colors == ColorSource.Pensel || !systemColorsAvailable) {
+            SectionLabel(stringResource(app.pensel.core.designsystem.R.string.accent_title))
+            Spacer(Modifier.height(Spacing.s))
+            AccentPicker()
         }
         HorizontalDivider(Modifier.padding(vertical = Spacing.m))
         MenuRow(Icons.Rounded.VisibilityOff, stringResource(R.string.more_hide_ui), onHideChrome)

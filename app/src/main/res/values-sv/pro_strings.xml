@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pro_title">Pensel Pro</string>
+    <string name="pro_subtitle">Ett köp som är ditt för alltid. Ingen prenumeration.</string>
+    <string name="pro_sync_title">Synk med Google Drive</string>
+    <string name="pro_sync_body">Samma ritningar på alla dina enheter, sparade i en dold Pensel-mapp i din Drive.</string>
+    <string name="pro_accents_title">Sex accentfärger</string>
+    <string name="pro_accents_body">Indigo, petrol, skogsgrön, violett, bärnsten och grafit för appens kontroller.</string>
+    <string name="pro_buy">Köp för %1$s</string>
+    <string name="pro_buy_no_price">Köp Pensel Pro</string>
+    <string name="pro_unavailable">Google Play är inte tillgängligt just nu. Försök igen senare.</string>
+    <string name="pro_pending">Betalningen väntar på bekräftelse. Pro låses upp så snart den är klar.</string>
+    <string name="pro_unlocked">Pro är upplåst. Tack!</string>
+    <string name="pro_restore">Återställ köp</string>
+    <string name="pro_restore_none">Inget köp av Pensel Pro hittades för det här Google-kontot.</string>
+    <string name="pro_close">Stäng</string>
+    <string name="pro_developer">Utvecklare: lås upp Pro utan köp</string>
+</resources>

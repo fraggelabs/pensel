@@ -30,6 +30,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material3.Surface
 import app.pensel.core.designsystem.theme.Radii
 import app.pensel.core.designsystem.theme.Spacing
 import app.pensel.core.model.ProjectId
@@ -41,6 +43,8 @@ data class GallerySync(
     val lastSyncMillis: Long? = null,
     /** Drawings with changes not uploaded yet. */
     val pending: Set<ProjectId> = emptySet(),
+    /** Sync needs Pensel Pro (decision 0011): turning it on opens the Pro sheet instead. */
+    val locked: Boolean = false,
 ) {
     enum class State { Unavailable, Off, Syncing, UpToDate, Offline, NeedsConsent, Failed }
 
@@ -76,7 +80,12 @@ internal fun SyncMenuButton(sync: GallerySync, onAction: (SyncAction) -> Unit) {
             }
             HorizontalDivider(Modifier.padding(vertical = Spacing.xs))
             when {
-                !sync.on -> Item(Icons.Rounded.Cloud, R.string.sync_turn_on) { open = false; onAction(SyncAction.TurnOn) }
+                !sync.on -> DropdownMenuItem(
+                    text = { Text(stringResource(R.string.sync_turn_on)) },
+                    leadingIcon = { Icon(if (sync.locked) Icons.Rounded.Lock else Icons.Rounded.Cloud, null) },
+                    trailingIcon = { if (sync.locked) ProBadge() },
+                    onClick = { open = false; onAction(SyncAction.TurnOn) },
+                )
                 sync.state == GallerySync.State.NeedsConsent -> {
                     Item(Icons.Rounded.Cloud, R.string.sync_allow_again) { open = false; onAction(SyncAction.TurnOn) }
                     Item(Icons.Rounded.SyncDisabled, R.string.sync_turn_off) { open = false; onAction(SyncAction.TurnOff) }
@@ -87,6 +96,18 @@ internal fun SyncMenuButton(sync: GallerySync, onAction: (SyncAction) -> Unit) {
                 }
             }
         }
+    }
+}
+
+/** A small "Pro" label next to things that need Pensel Pro. */
+@Composable
+private fun ProBadge() {
+    Surface(shape = RoundedCornerShape(Radii.s), color = MaterialTheme.colorScheme.primaryContainer, contentColor = MaterialTheme.colorScheme.onPrimaryContainer) {
+        Text(
+            stringResource(app.pensel.core.designsystem.R.string.pro_badge),
+            style = MaterialTheme.typography.labelSmall,
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+        )
     }
 }
 

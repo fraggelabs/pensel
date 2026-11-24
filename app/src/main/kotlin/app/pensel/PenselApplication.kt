@@ -15,6 +15,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import app.pensel.core.designsystem.theme.ThemeMode
 import app.pensel.core.designsystem.theme.ColorSource
+import app.pensel.core.designsystem.theme.Accent
+import app.pensel.core.billing.ProManager
 
 /** Manual dependency container – the app is small enough that a DI framework would only add build cost. */
 class AppContainer(context: Context) {
@@ -26,8 +28,11 @@ class AppContainer(context: Context) {
     val settings = AppSettings(context)
     val exporter = ImageExporter(context)
 
-    /** Google Drive sync (phase 8, decision 0010). */
-    val syncManager = SyncManager(context.applicationContext, storage, settings, appScope)
+    /** Pensel Pro, bought once through Google Play (decision 0011). Debug builds get a switch to try it without buying. */
+    val pro = ProManager(context.applicationContext, settings, appScope, developerBuild = BuildConfig.DEBUG)
+
+    /** Google Drive sync (phase 8, decision 0010); a Pro feature. */
+    val syncManager = SyncManager(context.applicationContext, storage, settings, appScope, allowed = pro.unlocked)
 
     init {
         // A drawing merged by sync must not be reopened from a stale in-memory copy.
@@ -50,7 +55,16 @@ class AppContainer(context: Context) {
         appScope.launch { settings.put(KeyColors, source.name) }
     }
 
+    /** The accent the user picked. A Pro accent shows as turquoise while Pro is locked, and comes back with it. */
+    val accent = MutableStateFlow(Accent.Turquoise)
+
+    fun setAccent(value: Accent) {
+        accent.value = value
+        appScope.launch { settings.put(KeyAccent, value.name) }
+    }
+
     suspend fun loadTheme() {
+        settings.get(KeyAccent)?.let { saved -> Accent.entries.firstOrNull { it.name == saved } }?.let { accent.value = it }
         settings.get(KeyTheme)?.let { saved -> ThemeMode.entries.firstOrNull { it.name == saved } }?.let { theme.value = it }
         settings.get(KeyColors)?.let { saved -> ColorSource.entries.firstOrNull { it.name == saved } }?.let { colors.value = it }
     }
@@ -60,6 +74,7 @@ class AppContainer(context: Context) {
         const val KeyOpenProject = "open_project"
         private const val KeyTheme = "theme"
         private const val KeyColors = "colors"
+        private const val KeyAccent = "accent"
     }
 }
 
@@ -69,6 +84,7 @@ class PenselApplication : Application(), SyncHost {
 
     override fun onCreate() {
         super.onCreate()
+        container.pro.start()
         container.syncManager.start()
     }
 }

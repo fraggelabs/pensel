@@ -13,6 +13,12 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import app.pensel.core.designsystem.theme.LocalThemeChoice
 import app.pensel.core.designsystem.theme.ThemeChoice
+import app.pensel.core.designsystem.theme.Accent
+import app.pensel.core.designsystem.theme.LocalPro
+import app.pensel.core.designsystem.theme.ProChoice
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -35,12 +41,18 @@ class MainActivity : ComponentActivity() {
         setContent {
             val theme by container.theme.collectAsState()
             val colors by container.colors.collectAsState()
-            PenselTheme(mode = theme, colorSource = colors) {
+            val chosenAccent by container.accent.collectAsState()
+            val proUnlocked by container.pro.unlocked.collectAsState()
+            val accent = if (chosenAccent.pro && !proUnlocked) Accent.Turquoise else chosenAccent
+            var proSheet by rememberSaveable { mutableStateOf(false) }
+            PenselTheme(mode = theme, colorSource = colors, accent = accent) {
                 CompositionLocalProvider(
                     LocalCanvasDevTools provides (BuildConfig.BUILD_TYPE != "release"),
-                    LocalThemeChoice provides ThemeChoice(theme, container::setTheme, colors, container::setColors),
+                    LocalThemeChoice provides ThemeChoice(theme, container::setTheme, colors, container::setColors, accent, container::setAccent),
+                    LocalPro provides ProChoice(proUnlocked, onUnlock = { proSheet = true }),
                 ) {
                     PenselNavigation(container, reopen)
+                    if (proSheet) ProSheet(container.pro, developerBuild = BuildConfig.DEBUG, onDismiss = { proSheet = false })
                 }
             }
         }

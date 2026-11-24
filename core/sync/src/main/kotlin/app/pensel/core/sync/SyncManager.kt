@@ -50,6 +50,8 @@ class SyncManager(
     private val storage: ProjectStorage,
     private val settings: SettingsStore,
     private val scope: CoroutineScope,
+    /** Sync is a Pensel Pro feature (decision 0011): it only runs while this is true. */
+    private val allowed: StateFlow<Boolean> = MutableStateFlow(true),
 ) {
     private val auth = DriveAuth(context)
     private val mutex = Mutex()
@@ -64,14 +66,17 @@ class SyncManager(
 
     val enabled: Boolean get() = _status.value != SyncStatus.Off
 
+    /** The user turned sync on. It runs only while [allowed]; losing Pro pauses it and buying Pro again resumes it. */
+    private var wanted = false
+
     /** Reads the saved state and starts listening for local changes. Call once at start. */
     fun start() {
         scope.launch {
             _account.value = settings.get(KeyAccount)
-            if (settings.get(KeyEnabled) == "true") {
-                _status.value = settings.get(KeyLastSync)?.toLongOrNull()?.let { SyncStatus.UpToDate(it) } ?: SyncStatus.Syncing
-                schedulePeriodic()
-                syncSoon(delaySeconds = 5)
+            wanted = settings.get(KeyEnabled) == "true"
+            allowed.collect { ok ->
+                if (ok && wanted && !enabled) resume()
+                if (!ok && enabled) pause()
             }
         }
         scope.launch {
@@ -100,11 +105,26 @@ class SyncManager(
         false
     }
 
+    private suspend fun resume() {
+        _status.value = settings.get(KeyLastSync)?.toLongOrNull()?.let { SyncStatus.UpToDate(it) } ?: SyncStatus.Syncing
+        schedulePeriodic()
+        syncSoon(delaySeconds = 5)
+    }
+
+    /** Stops running without forgetting that the user wants sync (Pro was refunded, say). */
+    private fun pause() {
+        _status.value = SyncStatus.Off
+        work.cancelUniqueWork(OneOffWork)
+        work.cancelUniqueWork(PeriodicWork)
+    }
+
     private suspend fun turnOn(token: String) {
+        if (!allowed.value) return
         val email = runCatching { DriveRemoteStore { token }.accountEmail() }.getOrNull()
         _account.value = email
         settings.put(KeyAccount, email)
         settings.put(KeyEnabled, "true")
+        wanted = true
         _status.value = SyncStatus.Syncing
         schedulePeriodic()
         syncNow()
@@ -112,9 +132,8 @@ class SyncManager(
 
     /** Turns sync off. The drawings stay on this device and in Drive. */
     fun disable() {
-        _status.value = SyncStatus.Off
-        work.cancelUniqueWork(OneOffWork)
-        work.cancelUniqueWork(PeriodicWork)
+        wanted = false
+        pause()
         scope.launch { settings.put(KeyEnabled, null) }
     }
 
@@ -137,7 +156,7 @@ class SyncManager(
 
     /** One sync pass (from [SyncWorker]). Never throws: the outcome is in [status]. */
     suspend fun runSync() = mutex.withLock {
-        if (!enabled) return@withLock
+        if (!enabled || !allowed.value) return@withLock
         _status.value = SyncStatus.Syncing
         val account = _account.value
         val remote = DriveRemoteStore { refresh -> auth.token(account, refresh) }

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pro_title">Pensel Pro</string>
+    <string name="pro_subtitle">One purchase, yours to keep. No subscription.</string>
+    <string name="pro_sync_title">Sync with Google Drive</string>
+    <string name="pro_sync_body">The same drawings on all your devices, kept in a hidden Pensel folder in your Drive.</string>
+    <string name="pro_accents_title">Six accent colours</string>
+    <string name="pro_accents_body">Indigo, petrol, forest, violet, amber and graphite for the app\'s controls.</string>
+    <string name="pro_buy">Buy for %1$s</string>
+    <string name="pro_buy_no_price">Buy Pensel Pro</string>
+    <string name="pro_unavailable">Google Play is not available right now. Try again later.</string>
+    <string name="pro_pending">Your payment is waiting to be confirmed. Pro unlocks as soon as it is.</string>
+    <string name="pro_unlocked">Pro is unlocked. Thank you!</string>
+    <string name="pro_restore">Restore purchase</string>
+    <string name="pro_restore_none">No Pensel Pro purchase was found for this Google account.</string>
+    <string name="pro_close">Close</string>
+    <string name="pro_developer">Developer: unlock Pro without buying</string>
+</resources>
