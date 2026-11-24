@@ -182,6 +182,7 @@ fun ExpandingPanelHost(
                                 color = MaterialTheme.colorScheme.surfaceContainer,
                                 tonalElevation = Elevation.floatingTonal,
                                 shadowElevation = Elevation.panelShadow,
+                                border = chromeBorder(),
                                 modifier = Modifier
                                     .graphicsLayer {
                                         val s = 1f - 0.08f * backProgress

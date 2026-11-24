@@ -4,6 +4,7 @@ package app.pensel.core.designsystem.component
 
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -57,9 +58,18 @@ fun FloatingChrome(
         color = MaterialTheme.colorScheme.surfaceContainer,
         tonalElevation = Elevation.floatingTonal,
         shadowElevation = Elevation.floatingShadow,
+        border = chromeBorder(),
         content = content,
     )
 }
+
+/**
+ * Hairline around floating chrome and panels. The panels' colour is close to the default paper in the light theme
+ * (about 1.07:1) and to the dark paper in the dark theme (about 1.18:1), and a shadow barely shows on dark paper,
+ * so the edge is what keeps them apart from the drawing.
+ */
+@Composable
+fun chromeBorder(): BorderStroke = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
 
 
 /**

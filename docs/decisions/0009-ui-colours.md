@@ -49,3 +49,12 @@ Date: 2026-11-23 · Status: proposed (awaiting review)
 ## Pro accents (phase 9, planned)
 Six extra accents, each a full checked scheme: indigo, petrol, forest, violet, amber (dark text), graphite. No red
 (it clashes with the error colour) and no pure yellow (it fails contrast).
+
+## Panel edge
+- Panels and floating chrome use `surfaceContainer`, which is close to two of the papers: light theme `#F0F0F2` on
+  off-white `#FBF8F3` is about 1.07:1 (white paper 1.13:1), dark theme `#221F1D` on dark paper `#2E2C29` about
+  1.18:1. Every other theme/paper pair has clear contrast. On dark paper the shadow barely shows.
+- All floating chrome (toolbars, top bar, zoom chip) and panels get a 1 dp `outlineVariant` edge in both themes
+  (`chromeBorder()`), the same edge as the sketch cards in the gallery.
+- The ⋯ panel shows the chosen paper's name next to its heading ("Paper · Off-white"), because off-white and white
+  are hard to tell apart by the swatch alone.
