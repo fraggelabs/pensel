@@ -12,7 +12,6 @@
     <string name="colors_system">System</string>
     <string name="colors_pensel_menu">Standardfärger</string>
     <string name="colors_system_menu">Systemfärger</string>
-    <string name="colors_system_note">Från bakgrundsbilden eller enhetens färgpalett. Kontrasten kan variera.</string>
 
     <string name="accent_title">Accentfärg</string>
     <string name="accent_turquoise">Turkos</string>
@@ -24,5 +23,4 @@
     <string name="accent_graphite">Grafit</string>
     <string name="accent_locked">%1$s, kräver Pensel Pro</string>
     <string name="pro_badge">Pro</string>
-    <string name="accent_system_note">Systemfärgerna har en egen accent. Tryck på en färg för att byta till Standard.</string>
 </resources>

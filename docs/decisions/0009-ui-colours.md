@@ -8,7 +8,7 @@ Date: 2026-11-23 · Status: proposed (awaiting review)
   device and its contrast was not under our control. On the Tab S9+ (black wallpaper) the Samsung palette made it
   blue.
 - **Option:** **System colours** (Material You, from the wallpaper or the device's colour palette), in ⋯ → Färger and
-  in the gallery's theme menu. A note says the contrast may vary. On Android 10–11, which has no Material You, the
+  in the gallery's theme menu. (Earlier a note said the contrast may vary; it was removed in phase 9 so panels keep their size.) On Android 10–11, which has no Material You, the
   option is hidden.
 - Kept in DataStore (`colors`) and read before the first frame, like the theme mode (`ColorSource`, `ThemeChoice`).
 

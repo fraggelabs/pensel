@@ -33,9 +33,6 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.alpha
-import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.width
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.Role
@@ -63,17 +60,7 @@ fun ThemeChoiceGroup(modifier: Modifier = Modifier) {
 fun ColorSourceChoiceGroup(modifier: Modifier = Modifier) {
     if (!systemColorsAvailable) return
     val choice = LocalThemeChoice.current
-    Column(modifier) {
-        ChoiceGroup(ColorSource.entries, choice.colors, choice.onColorsChange, label = { it.label() })
-        if (choice.colors == ColorSource.System) {
-            Text(
-                stringResource(R.string.colors_system_note),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 6.dp, start = 4.dp),
-            )
-        }
-    }
+    ChoiceGroup(ColorSource.entries, choice.colors, choice.onColorsChange, label = { it.label() }, modifier = modifier)
 }
 
 /**
@@ -154,9 +141,7 @@ fun AccentPicker(modifier: Modifier = Modifier) {
     val inactive = choice.colors == ColorSource.System && systemColorsAvailable
     val pro = LocalPro.current
     val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
-    // As wide as the row of swatches, so the note below wraps instead of widening a menu or panel.
-    Column(modifier.width(IntrinsicSize.Min)) {
-    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
         Accent.entries.forEach { accent ->
             val locked = accent.pro && !pro.unlocked
             val selected = accent == choice.accent && !inactive
@@ -192,15 +177,6 @@ fun AccentPicker(modifier: Modifier = Modifier) {
                 }
             }
         }
-    }
-    if (inactive) {
-        Text(
-            stringResource(R.string.accent_system_note),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.fillMaxWidth().padding(top = 4.dp, start = 4.dp),
-        )
-    }
     }
 }
 

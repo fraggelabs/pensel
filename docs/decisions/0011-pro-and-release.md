@@ -18,9 +18,10 @@ Phase 9. Status: implemented; the purchase itself is verified only once the app 
   theme `#B67E00` is the lightest amber that passes both checks. A chosen Pro accent shows as turquoise while Pro is
   locked and comes back with Pro.
 - The accent picker is a row of swatches in the ⋯ panel and in the gallery's theme menu. While Material You colours
-  are in use (they bring their own accent) the swatches stay visible but greyed out (38 % opacity) with a short note,
-  so the choice is not hidden; tapping one switches back to Pensel's colours with that accent. Locked swatches show a lock; TalkBack reads "…, requires Pensel
-  Pro".
+  are in use (they bring their own accent) the swatches stay visible but greyed out (38 % opacity), so the choice is not
+  hidden; tapping one switches back to Pensel's colours with that accent. Locked swatches show a lock; TalkBack reads
+  "…, requires Pensel Pro". No explanatory text under the colour choices: panels and menus keep their size whatever
+  is picked.
 
 ## D3 – Purchase handling (`:core:billing`, `ProManager`)
 - Play Billing Library 9.1 (`billing-ktx`), with pending one-time purchases enabled and automatic service reconnection.

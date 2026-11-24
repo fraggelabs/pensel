@@ -12,7 +12,6 @@
     <string name="colors_system">System</string>
     <string name="colors_pensel_menu">Standard colours</string>
     <string name="colors_system_menu">System colours</string>
-    <string name="colors_system_note">From your wallpaper or device palette. Contrast may vary.</string>
 
     <string name="accent_title">Accent colour</string>
     <string name="accent_turquoise">Turquoise</string>
@@ -24,5 +23,4 @@
     <string name="accent_graphite">Graphite</string>
     <string name="accent_locked">%1$s, requires Pensel Pro</string>
     <string name="pro_badge">Pro</string>
-    <string name="accent_system_note">System colours bring their own accent. Tap a colour to switch to Standard.</string>
 </resources>
