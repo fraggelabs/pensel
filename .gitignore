@@ -10,3 +10,8 @@ build/
 .cxx
 *.apk
 *.aab
+
+# Release signing (decision 0011): local only.
+/keystore.properties
+*.jks
+*.keystore

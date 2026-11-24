@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.pensel.android.application)
     alias(libs.plugins.pensel.android.compose)
@@ -9,10 +11,24 @@ android {
     defaultConfig {
         applicationId = "app.pensel"
         versionCode = 1
-        versionName = "0.1.0"
+        versionName = "0.9.0"
+    }
+    // The Play upload key (decision 0011), read from keystore.properties in the project root, which is never
+    // committed. Without it (CI, other machines) release builds are simply unsigned.
+    val keystore = rootProject.file("keystore.properties").takeIf { it.isFile }?.let { file ->
+        Properties().apply { file.inputStream().use(::load) }
+    }
+    signingConfigs {
+        if (keystore != null) create("release") {
+            storeFile = file(keystore.getProperty("storeFile"))
+            storePassword = keystore.getProperty("storePassword")
+            keyAlias = keystore.getProperty("keyAlias")
+            keyPassword = keystore.getProperty("keyPassword")
+        }
     }
     buildTypes {
         release {
+            if (keystore != null) signingConfig = signingConfigs.getByName("release")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
@@ -48,6 +64,7 @@ dependencies {
     implementation(projects.core.engine)
     implementation(projects.core.storage)
     implementation(projects.core.sync)
+    implementation(projects.core.billing)
     implementation(projects.feature.gallery)
     implementation(projects.feature.canvas)
 

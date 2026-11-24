@@ -10,7 +10,15 @@
     <string name="colors_title">Färger</string>
     <string name="colors_pensel">Standard</string>
     <string name="colors_system">System</string>
-    <string name="colors_pensel_menu">Standardfärger</string>
-    <string name="colors_system_menu">Systemfärger</string>
-    <string name="colors_system_note">Från bakgrundsbilden eller enhetens färgpalett. Kontrasten kan variera.</string>
+
+    <string name="accent_title">Accentfärg</string>
+    <string name="accent_turquoise">Turkos</string>
+    <string name="accent_indigo">Indigo</string>
+    <string name="accent_petrol">Petrol</string>
+    <string name="accent_forest">Skogsgrön</string>
+    <string name="accent_violet">Violett</string>
+    <string name="accent_amber">Bärnsten</string>
+    <string name="accent_graphite">Grafit</string>
+    <string name="accent_locked">%1$s, kräver Pensel Pro</string>
+    <string name="pro_badge">Pro</string>
 </resources>

@@ -40,9 +40,19 @@ class ThemeChoice(
     val onChange: (ThemeMode) -> Unit,
     val colors: ColorSource = ColorSource.Pensel,
     val onColorsChange: (ColorSource) -> Unit = {},
+    val accent: Accent = Accent.Turquoise,
+    val onAccentChange: (Accent) -> Unit = {},
 )
 
 val LocalThemeChoice = compositionLocalOf { ThemeChoice(ThemeMode.System, {}) }
+
+/**
+ * Pensel Pro as the UI sees it (decision 0011): whether it is unlocked and how to open the Pro sheet. Anything locked
+ * behind Pro shows a lock and calls [onUnlock] instead of acting.
+ */
+class ProChoice(val unlocked: Boolean, val onUnlock: () -> Unit)
+
+val LocalPro = compositionLocalOf { ProChoice(unlocked = false, onUnlock = {}) }
 
 /**
  * App theme. Only affects UI chrome – artwork colours live in the document model ([app.pensel.core.model.ArtColor])
@@ -52,6 +62,7 @@ val LocalThemeChoice = compositionLocalOf { ThemeChoice(ThemeMode.System, {}) }
 fun PenselTheme(
     mode: ThemeMode = ThemeMode.System,
     colorSource: ColorSource = ColorSource.Pensel,
+    accent: Accent = Accent.Turquoise,
     content: @Composable () -> Unit,
 ) {
     val dark = when (mode) {
@@ -63,8 +74,7 @@ fun PenselTheme(
     val colors = when {
         colorSource == ColorSource.System && systemColorsAvailable ->
             if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        dark -> PenselDarkColors
-        else -> PenselLightColors
+        else -> penselColors(dark, accent)
     }
     // System bar icons follow the app's theme, not the system's (they differ when the user picks one).
     val view = LocalView.current

@@ -8,7 +8,7 @@ Date: 2026-11-23 · Status: proposed (awaiting review)
   device and its contrast was not under our control. On the Tab S9+ (black wallpaper) the Samsung palette made it
   blue.
 - **Option:** **System colours** (Material You, from the wallpaper or the device's colour palette), in ⋯ → Färger and
-  in the gallery's theme menu. A note says the contrast may vary. On Android 10–11, which has no Material You, the
+  in the gallery's theme menu. (Earlier a note said the contrast may vary; it was removed in phase 9 so panels keep their size.) On Android 10–11, which has no Material You, the
   option is hidden.
 - Kept in DataStore (`colors`) and read before the first frame, like the theme mode (`ColorSource`, `ThemeChoice`).
 
@@ -46,7 +46,7 @@ Date: 2026-11-23 · Status: proposed (awaiting review)
 - Colour swatches (palette, paper) no longer get Material's tonal-elevation tint; the white swatch had turned mint
   inside the panel.
 
-## Pro accents (phase 9, planned)
+## Pro accents (phase 9, decision 0011)
 Six extra accents, each a full checked scheme: indigo, petrol, forest, violet, amber (dark text), graphite. No red
 (it clashes with the error colour) and no pure yellow (it fails contrast).
 

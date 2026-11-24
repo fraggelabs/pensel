@@ -11,6 +11,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import app.pensel.core.sync.SyncStatus
+import app.pensel.core.designsystem.theme.LocalPro
 import app.pensel.feature.gallery.GallerySync
 import app.pensel.feature.gallery.R as GalleryR
 import app.pensel.feature.gallery.SyncAction
@@ -28,6 +29,7 @@ fun rememberGallerySync(container: AppContainer): GallerySyncBinding {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val declined = stringResource(GalleryR.string.sync_declined)
+    val pro = LocalPro.current
 
     val consent = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
         scope.launch {
@@ -47,10 +49,11 @@ fun rememberGallerySync(container: AppContainer): GallerySyncBinding {
         account = account,
         lastSyncMillis = (status as? SyncStatus.UpToDate)?.atMillis,
         pending = records.values.filter { it.pending && it.deletedAt == null }.mapTo(HashSet()) { it.id },
+        locked = !pro.unlocked,
     )
     return GallerySyncBinding(state) { action ->
         when (action) {
-            SyncAction.TurnOn -> scope.launch {
+            SyncAction.TurnOn -> if (!pro.unlocked) pro.onUnlock() else scope.launch {
                 try {
                     manager.beginEnable()?.let { consent.launch(IntentSenderRequest.Builder(it).build()) }
                 } catch (e: Exception) {

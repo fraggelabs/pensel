@@ -87,7 +87,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.pensel.core.designsystem.icon.PenselIcons
-import app.pensel.core.designsystem.component.ThemeMenuButton
+import app.pensel.core.designsystem.component.ThemePanelButton
+import app.pensel.core.designsystem.component.ExpandingPanelHost
+import app.pensel.core.designsystem.component.ExpandingPanelState
+import app.pensel.core.designsystem.component.ExpandingToolButton
+import app.pensel.core.designsystem.component.PanelPlacement
+import app.pensel.core.designsystem.component.ChoiceGroup
 import app.pensel.core.designsystem.component.SelectionColors
 import app.pensel.core.designsystem.theme.Radii
 import app.pensel.core.designsystem.theme.Spacing
@@ -138,6 +143,8 @@ fun GalleryScreen(
 ) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val snackbar = remember { SnackbarHostState() }
+    // The theme panel grows out of its button like the canvas panels (ExpandingPanelHost around the whole screen).
+    val panels = remember { ExpandingPanelState() }
     var renaming by remember { mutableStateOf<ProjectSummary?>(null) }
 
     val deletedMessage = stringResource(R.string.gallery_deleted)
@@ -149,72 +156,74 @@ fun GalleryScreen(
         }
     }
 
-    Scaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
-        containerColor = MaterialTheme.colorScheme.surface,
-        topBar = {
-            LargeTopAppBar(
-                title = {
-                    Column {
-                        Text(stringResource(R.string.gallery_title))
-                        if (state.projects.isNotEmpty()) {
-                            Text(
-                                pluralStringResource(R.plurals.gallery_drawing_count, state.projects.size, state.projects.size),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+    ExpandingPanelHost(panels) {
+        Scaffold(
+            modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+            containerColor = MaterialTheme.colorScheme.surface,
+            topBar = {
+                LargeTopAppBar(
+                    title = {
+                        Column {
+                            Text(stringResource(R.string.gallery_title))
+                            if (state.projects.isNotEmpty()) {
+                                Text(
+                                    pluralStringResource(R.plurals.gallery_drawing_count, state.projects.size, state.projects.size),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    },
+                    actions = {
+                        if (state.projects.size > 1) SortPanelButton(state.sort, onSort, panels)
+                        SyncPanelButton(sync, onSyncAction, panels)
+                        ThemePanelButton(panels)
+                    },
+                    scrollBehavior = scrollBehavior,
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
+                )
+            },
+            floatingActionButton = {
+                if (state.projects.isNotEmpty()) {
+                    ExtendedFloatingActionButton(
+                        onClick = onCreate,
+                        icon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
+                        text = { Text(stringResource(R.string.gallery_new_drawing)) },
+                        shape = RoundedCornerShape(Radii.l),
+                        // The app's one accent (the same as selections and "Start drawing"), not M3's tonal default.
+                        containerColor = SelectionColors.container,
+                        contentColor = SelectionColors.content,
+                    )
+                }
+            },
+            snackbarHost = { SnackbarHost(snackbar) },
+        ) { padding ->
+            AnimatedContent(targetState = state.loading to state.projects.isEmpty(), label = "galleryContent") { (loading, empty) ->
+                when {
+                    loading -> Box(Modifier.fillMaxSize())
+                    empty -> EmptyGallery(onCreate, Modifier.padding(padding))
+                    else -> LazyVerticalGrid(
+                        columns = GridCells.Adaptive(minSize = 200.dp),
+                        contentPadding = PaddingValues(
+                            start = Spacing.xl, end = Spacing.xl,
+                            top = padding.calculateTopPadding() + Spacing.s,
+                            bottom = padding.calculateBottomPadding() + 96.dp,
+                        ),
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.l),
+                        verticalArrangement = Arrangement.spacedBy(Spacing.xl),
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                        items(state.projects, key = { it.id.value }) { project ->
+                            ProjectCard(
+                                project = project,
+                                pending = sync.on && project.id in sync.pending,
+                                onOpen = { onOpen(project.id) },
+                                onRename = { renaming = project },
+                                onDuplicate = { onDuplicate(project) },
+                                onDelete = { onDelete(project) },
+                                modifier = Modifier.animateItem(),
                             )
                         }
-                    }
-                },
-                actions = {
-                    if (state.projects.size > 1) SortButton(state.sort, onSort)
-                    SyncMenuButton(sync, onSyncAction)
-                    ThemeMenuButton()
-                },
-                scrollBehavior = scrollBehavior,
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
-            )
-        },
-        floatingActionButton = {
-            if (state.projects.isNotEmpty()) {
-                ExtendedFloatingActionButton(
-                    onClick = onCreate,
-                    icon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
-                    text = { Text(stringResource(R.string.gallery_new_drawing)) },
-                    shape = RoundedCornerShape(Radii.l),
-                    // The app's one accent (the same as selections and "Start drawing"), not M3's tonal default.
-                    containerColor = SelectionColors.container,
-                    contentColor = SelectionColors.content,
-                )
-            }
-        },
-        snackbarHost = { SnackbarHost(snackbar) },
-    ) { padding ->
-        AnimatedContent(targetState = state.loading to state.projects.isEmpty(), label = "galleryContent") { (loading, empty) ->
-            when {
-                loading -> Box(Modifier.fillMaxSize())
-                empty -> EmptyGallery(onCreate, Modifier.padding(padding))
-                else -> LazyVerticalGrid(
-                    columns = GridCells.Adaptive(minSize = 200.dp),
-                    contentPadding = PaddingValues(
-                        start = Spacing.xl, end = Spacing.xl,
-                        top = padding.calculateTopPadding() + Spacing.s,
-                        bottom = padding.calculateBottomPadding() + 96.dp,
-                    ),
-                    horizontalArrangement = Arrangement.spacedBy(Spacing.l),
-                    verticalArrangement = Arrangement.spacedBy(Spacing.xl),
-                    modifier = Modifier.fillMaxSize(),
-                ) {
-                    items(state.projects, key = { it.id.value }) { project ->
-                        ProjectCard(
-                            project = project,
-                            pending = sync.on && project.id in sync.pending,
-                            onOpen = { onOpen(project.id) },
-                            onRename = { renaming = project },
-                            onDuplicate = { onDuplicate(project) },
-                            onDelete = { onDelete(project) },
-                            modifier = Modifier.animateItem(),
-                        )
                     }
                 }
             }
@@ -328,24 +337,34 @@ private fun rememberThumbnail(path: String?, version: Long): ImageBitmap? {
     return image
 }
 
+/**
+ * The sort button: it grows into a panel with the sort order as a choice group, like the theme and sync panels.
+ * The panel stays open while choosing; tapping outside closes it.
+ */
 @Composable
-private fun SortButton(sort: ProjectSort, onSort: (ProjectSort) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        IconButton(onClick = { open = true }) {
-            Icon(Icons.AutoMirrored.Rounded.Sort, contentDescription = stringResource(R.string.gallery_sort))
-        }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }, shape = RoundedCornerShape(Radii.m)) {
-            ProjectSort.entries.forEach { option ->
-                DropdownMenuItem(
-                    text = { Text(option.label()) },
-                    trailingIcon = { if (option == sort) Icon(Icons.Rounded.Check, contentDescription = null) },
-                    onClick = { open = false; onSort(option) },
+private fun SortPanelButton(sort: ProjectSort, onSort: (ProjectSort) -> Unit, panels: ExpandingPanelState) {
+    ExpandingToolButton(
+        key = SortPanelKey,
+        state = panels,
+        contentDescription = stringResource(R.string.gallery_sort),
+        placement = PanelPlacement.Below,
+        panelContent = {
+            Column(Modifier.padding(Spacing.l)) {
+                Text(
+                    stringResource(R.string.gallery_sort),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = Spacing.s, bottom = Spacing.s),
                 )
+                ChoiceGroup(ProjectSort.entries, sort, onSort, label = { it.label() })
             }
-        }
+        },
+    ) {
+        Icon(Icons.AutoMirrored.Rounded.Sort, contentDescription = null)
     }
 }
+
+private object SortPanelKey
 
 @Composable
 private fun ProjectSort.label(): String = stringResource(

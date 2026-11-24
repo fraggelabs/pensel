@@ -19,7 +19,26 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import app.pensel.core.designsystem.R
 import app.pensel.core.designsystem.theme.LocalThemeChoice
-import app.pensel.core.designsystem.theme.Radii
+import app.pensel.core.designsystem.theme.LocalPro
+import app.pensel.core.designsystem.theme.Accent
+import app.pensel.core.designsystem.theme.swatch
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import app.pensel.core.designsystem.theme.Spacing
 import app.pensel.core.designsystem.theme.ThemeMode
 import app.pensel.core.designsystem.theme.ColorSource
 import app.pensel.core.designsystem.theme.systemColorsAvailable
@@ -41,49 +60,58 @@ fun ThemeChoiceGroup(modifier: Modifier = Modifier) {
 fun ColorSourceChoiceGroup(modifier: Modifier = Modifier) {
     if (!systemColorsAvailable) return
     val choice = LocalThemeChoice.current
+    ChoiceGroup(ColorSource.entries, choice.colors, choice.onColorsChange, label = { it.label() }, modifier = modifier)
+}
+
+/**
+ * The app's look: theme, colour source and accent, as labelled choice groups. One definition for the canvas ⋯ panel
+ * and the gallery's theme panel, so the two always look and behave the same. Fixed layout: nothing appears or
+ * disappears with a choice, so the panel never changes size.
+ */
+@Composable
+fun ThemeSettings(modifier: Modifier = Modifier) {
     Column(modifier) {
-        ChoiceGroup(ColorSource.entries, choice.colors, choice.onColorsChange, label = { it.label() })
-        if (choice.colors == ColorSource.System) {
-            Text(
-                stringResource(R.string.colors_system_note),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 6.dp, start = 4.dp),
-            )
+        SettingsLabel(stringResource(R.string.theme_title))
+        ThemeChoiceGroup()
+        if (systemColorsAvailable) {
+            SettingsLabel(stringResource(R.string.colors_title))
+            ColorSourceChoiceGroup()
         }
+        SettingsLabel(stringResource(R.string.accent_title))
+        AccentPicker()
     }
 }
 
-/** An icon button with a menu of the three theme modes (for app bars). */
+/** A section heading inside a panel (the canvas panels' style). */
 @Composable
-fun ThemeMenuButton(modifier: Modifier = Modifier) {
-    val choice = LocalThemeChoice.current
-    var open by remember { mutableStateOf(false) }
-    Box(modifier) {
-        IconButton(onClick = { open = true }) {
-            Icon(Icons.Rounded.Contrast, contentDescription = stringResource(R.string.theme_title))
-        }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }, shape = RoundedCornerShape(Radii.m)) {
-            ThemeMode.entries.forEach { mode ->
-                DropdownMenuItem(
-                    text = { Text(mode.label()) },
-                    trailingIcon = { if (mode == choice.mode) Icon(Icons.Rounded.Check, contentDescription = null) },
-                    onClick = { open = false; choice.onChange(mode) },
-                )
-            }
-            if (systemColorsAvailable) {
-                HorizontalDivider()
-                ColorSource.entries.forEach { source ->
-                    DropdownMenuItem(
-                        text = { Text(source.menuLabel()) },
-                        trailingIcon = { if (source == choice.colors) Icon(Icons.Rounded.Check, contentDescription = null) },
-                        onClick = { open = false; choice.onColorsChange(source) },
-                    )
-                }
-            }
-        }
+private fun SettingsLabel(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = Spacing.s, bottom = Spacing.s),
+    )
+}
+
+/**
+ * The theme button for app bars: it grows into a panel with [ThemeSettings], like the canvas toolbar's panels.
+ * Needs an [ExpandingPanelHost] around the screen.
+ */
+@Composable
+fun ThemePanelButton(state: ExpandingPanelState, modifier: Modifier = Modifier) {
+    ExpandingToolButton(
+        key = ThemePanelKey,
+        state = state,
+        contentDescription = stringResource(R.string.theme_title),
+        placement = PanelPlacement.Below,
+        modifier = modifier,
+        panelContent = { ThemeSettings(Modifier.padding(Spacing.l)) },
+    ) {
+        Icon(Icons.Rounded.Contrast, contentDescription = null)
     }
 }
+
+private object ThemePanelKey
 
 @Composable
 fun ThemeMode.label(): String = stringResource(
@@ -102,10 +130,68 @@ fun ColorSource.label(): String = stringResource(
     },
 )
 
+/**
+ * The accent colours as a row of swatches (decision 0011). Pro accents show a lock until Pro is unlocked; tapping one
+ * then opens the Pro sheet. While the system's Material You colours are in use (they bring their own accent) the
+ * swatches are greyed out; tapping one switches back to Pensel's colours with that accent.
+ */
 @Composable
-private fun ColorSource.menuLabel(): String = stringResource(
+fun AccentPicker(modifier: Modifier = Modifier) {
+    val choice = LocalThemeChoice.current
+    val inactive = choice.colors == ColorSource.System && systemColorsAvailable
+    val pro = LocalPro.current
+    val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        Accent.entries.forEach { accent ->
+            val locked = accent.pro && !pro.unlocked
+            val selected = accent == choice.accent && !inactive
+            val name = if (locked) stringResource(R.string.accent_locked, accent.label()) else accent.label()
+            Box(
+                Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .selectable(selected = selected, role = Role.RadioButton) {
+                        when {
+                            locked -> pro.onUnlock()
+                            else -> {
+                                if (inactive) choice.onColorsChange(ColorSource.Pensel)
+                                choice.onAccentChange(accent)
+                            }
+                        }
+                    }
+                    .semantics { contentDescription = name },
+                contentAlignment = Alignment.Center,
+            ) {
+                val ring = if (selected) MaterialTheme.colorScheme.onSurface else Color.Transparent
+                Box(
+                    Modifier.size(40.dp).border(2.dp, ring, CircleShape).padding(4.dp).clip(CircleShape)
+                        .alpha(if (inactive) InactiveAlpha else 1f)
+                        .background(accent.swatch(dark)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    val onSwatch = if (accent.swatch(dark).luminance() > 0.4f) Color.Black else Color.White
+                    when {
+                        locked -> Icon(Icons.Rounded.Lock, contentDescription = null, tint = onSwatch.copy(alpha = 0.8f), modifier = Modifier.size(14.dp))
+                        selected -> Icon(Icons.Rounded.Check, contentDescription = null, tint = onSwatch, modifier = Modifier.size(18.dp))
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Material's "disabled" emphasis: the swatches stay recognisable but clearly not in use. */
+private const val InactiveAlpha = 0.38f
+
+@Composable
+fun Accent.label(): String = stringResource(
     when (this) {
-        ColorSource.Pensel -> R.string.colors_pensel_menu
-        ColorSource.System -> R.string.colors_system_menu
+        Accent.Turquoise -> R.string.accent_turquoise
+        Accent.Indigo -> R.string.accent_indigo
+        Accent.Petrol -> R.string.accent_petrol
+        Accent.Forest -> R.string.accent_forest
+        Accent.Violet -> R.string.accent_violet
+        Accent.Amber -> R.string.accent_amber
+        Accent.Graphite -> R.string.accent_graphite
     },
 )
