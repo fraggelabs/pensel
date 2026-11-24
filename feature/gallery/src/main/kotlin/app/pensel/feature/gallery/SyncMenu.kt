@@ -1,10 +1,20 @@
 package app.pensel.feature.gallery
 
 import android.text.format.DateUtils
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
+import app.pensel.core.designsystem.theme.Targets
+import app.pensel.core.designsystem.component.ExpandingPanelState
+import app.pensel.core.designsystem.component.ExpandingToolButton
+import app.pensel.core.designsystem.component.PanelPlacement
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Cloud
@@ -14,18 +24,11 @@ import androidx.compose.material.icons.rounded.CloudSync
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.SyncDisabled
 import androidx.compose.material.icons.rounded.SyncProblem
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
@@ -53,51 +56,72 @@ data class GallerySync(
 
 enum class SyncAction { TurnOn, SyncNow, TurnOff }
 
+/**
+ * The cloud button: it grows into a panel with the sync status and actions, like the theme panel and the canvas
+ * toolbar's panels. Needs the gallery's [ExpandingPanelHost].
+ */
 @Composable
-internal fun SyncMenuButton(sync: GallerySync, onAction: (SyncAction) -> Unit) {
+internal fun SyncPanelButton(sync: GallerySync, onAction: (SyncAction) -> Unit, panels: ExpandingPanelState) {
     if (sync.state == GallerySync.State.Unavailable) return
-    var open by remember { mutableStateOf(false) }
     val (icon, status) = statusOf(sync)
-    Box {
-        IconButton(onClick = { open = true }) {
-            Icon(icon, contentDescription = stringResource(R.string.sync_button, status))
-        }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }, shape = RoundedCornerShape(Radii.m)) {
-            Column(Modifier.widthIn(max = 320.dp).padding(horizontal = Spacing.l, vertical = Spacing.s)) {
-                Text(stringResource(R.string.sync_title), style = MaterialTheme.typography.titleSmall)
-                Text(status, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (sync.on && sync.account != null) {
-                    Text(sync.account, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                if (!sync.on) {
-                    Text(
-                        stringResource(R.string.sync_explanation),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = Spacing.xs),
-                    )
-                }
+    ExpandingToolButton(
+        key = SyncPanelKey,
+        state = panels,
+        contentDescription = stringResource(R.string.sync_button, status),
+        placement = PanelPlacement.Below,
+        panelContent = {
+            SyncPanel(sync, status) { action ->
+                // Turning sync on or off leads elsewhere (Google's consent, the Pro sheet) or is done; "Sync now"
+                // keeps the panel open so the status can be watched.
+                if (action != SyncAction.SyncNow) panels.close()
+                onAction(action)
             }
-            HorizontalDivider(Modifier.padding(vertical = Spacing.xs))
-            when {
-                !sync.on -> DropdownMenuItem(
-                    text = { Text(stringResource(R.string.sync_turn_on)) },
-                    leadingIcon = { Icon(if (sync.locked) Icons.Rounded.Lock else Icons.Rounded.Cloud, null) },
-                    trailingIcon = { if (sync.locked) ProBadge() },
-                    onClick = { open = false; onAction(SyncAction.TurnOn) },
-                )
-                sync.state == GallerySync.State.NeedsConsent -> {
-                    Item(Icons.Rounded.Cloud, R.string.sync_allow_again) { open = false; onAction(SyncAction.TurnOn) }
-                    Item(Icons.Rounded.SyncDisabled, R.string.sync_turn_off) { open = false; onAction(SyncAction.TurnOff) }
-                }
-                else -> {
-                    Item(Icons.Rounded.Sync, R.string.sync_now, enabled = sync.state != GallerySync.State.Syncing) { open = false; onAction(SyncAction.SyncNow) }
-                    Item(Icons.Rounded.SyncDisabled, R.string.sync_turn_off) { open = false; onAction(SyncAction.TurnOff) }
-                }
+        },
+    ) {
+        Icon(icon, contentDescription = null)
+    }
+}
+
+private object SyncPanelKey
+
+@Composable
+private fun SyncPanel(sync: GallerySync, status: String, onAction: (SyncAction) -> Unit) {
+    Column(Modifier.width(PanelWidth).padding(Spacing.l)) {
+        Text(stringResource(R.string.sync_title), style = MaterialTheme.typography.titleMedium)
+        Spacer(Modifier.height(Spacing.xs))
+        Text(status, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (sync.on && sync.account != null) {
+            Text(sync.account, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (!sync.on) {
+            Text(
+                stringResource(R.string.sync_explanation),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = Spacing.s),
+            )
+        }
+        HorizontalDivider(Modifier.padding(vertical = Spacing.m))
+        when {
+            !sync.on -> PanelRow(
+                icon = if (sync.locked) Icons.Rounded.Lock else Icons.Rounded.Cloud,
+                label = R.string.sync_turn_on,
+                trailing = { if (sync.locked) ProBadge() },
+            ) { onAction(SyncAction.TurnOn) }
+            sync.state == GallerySync.State.NeedsConsent -> {
+                PanelRow(Icons.Rounded.Cloud, R.string.sync_allow_again) { onAction(SyncAction.TurnOn) }
+                PanelRow(Icons.Rounded.SyncDisabled, R.string.sync_turn_off) { onAction(SyncAction.TurnOff) }
+            }
+            else -> {
+                PanelRow(Icons.Rounded.Sync, R.string.sync_now, enabled = sync.state != GallerySync.State.Syncing) { onAction(SyncAction.SyncNow) }
+                PanelRow(Icons.Rounded.SyncDisabled, R.string.sync_turn_off) { onAction(SyncAction.TurnOff) }
             }
         }
     }
 }
+
+/** One width whatever the status says, so the panel does not change size while it is open. */
+private val PanelWidth = 340.dp
 
 /** A small "Pro" label next to things that need Pensel Pro. */
 @Composable
@@ -111,9 +135,24 @@ private fun ProBadge() {
     }
 }
 
+/** An action row in the panel, like the canvas ⋯ panel's rows. */
 @Composable
-private fun Item(icon: ImageVector, label: Int, enabled: Boolean = true, onClick: () -> Unit) {
-    DropdownMenuItem(text = { Text(stringResource(label)) }, leadingIcon = { Icon(icon, null) }, enabled = enabled, onClick = onClick)
+private fun PanelRow(icon: ImageVector, label: Int, enabled: Boolean = true, trailing: @Composable () -> Unit = {}, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        enabled = enabled,
+        shape = RoundedCornerShape(Radii.m),
+        color = Color.Transparent,
+        contentColor = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(Modifier.heightIn(min = Targets.minimum).padding(horizontal = Spacing.s), verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, contentDescription = null)
+            Spacer(Modifier.width(Spacing.m))
+            Text(stringResource(label), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+            trailing()
+        }
+    }
 }
 
 @Composable

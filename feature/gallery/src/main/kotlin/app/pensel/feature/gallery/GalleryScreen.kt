@@ -173,7 +173,7 @@ fun GalleryScreen(
                     },
                     actions = {
                         if (state.projects.size > 1) SortButton(state.sort, onSort)
-                        SyncMenuButton(sync, onSyncAction)
+                        SyncPanelButton(sync, onSyncAction, panels)
                         ThemePanelButton(panels)
                     },
                     scrollBehavior = scrollBehavior,
