@@ -106,6 +106,11 @@ class CanvasViewModel(
     private val state = MutableStateFlow(CanvasUiState())
     val uiState: StateFlow<CanvasUiState> = state.asStateFlow()
 
+    init {
+        // Before the session is taken: from here on, sync leaves this drawing alone until it is closed.
+        store.setOpen(projectId, true)
+    }
+
     private val session = SketchSessions.forProject(projectId.value)
 
     /** Drawing surface handle. Lives here (not in composition) so the document and camera survive rotation. */
@@ -213,6 +218,8 @@ class CanvasViewModel(
             updateThumbnail()
             saveToolPreferences()
         }
+        // The final save is queued before anything sync queues after this.
+        store.setOpen(projectId, false)
     }
 
     private fun updateThumbnail() {

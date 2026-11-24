@@ -95,6 +95,9 @@ interface DocumentStore {
 
     /** Queues a rolling backup of the project file (taken after it was opened successfully). */
     fun backup(id: ProjectId): Deferred<Unit>
+
+    /** The drawing is open on the canvas (true) or was closed: sync leaves open drawings alone. */
+    fun setOpen(id: ProjectId, open: Boolean) = Unit
 }
 
 /** Brush specs are stored as JSON: readable, and new fields can be added with defaults. */

@@ -73,7 +73,9 @@ object SketchSessions {
 
     fun forProject(projectId: String): SketchSession = synchronized(sessions) { sessions.getOrPut(projectId) { SketchSession() } }
 
+    /** Drops a kept session (its file changed, e.g. through sync). Safe from any thread. */
     fun discard(projectId: String) {
-        synchronized(sessions) { sessions.remove(projectId) }?.document?.releaseRenderNodes()
+        val dropped = synchronized(sessions) { sessions.remove(projectId) } ?: return
+        android.os.Handler(android.os.Looper.getMainLooper()).post { dropped.document.releaseRenderNodes() }
     }
 }

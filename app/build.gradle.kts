@@ -47,6 +47,7 @@ dependencies {
     implementation(projects.core.model)
     implementation(projects.core.engine)
     implementation(projects.core.storage)
+    implementation(projects.core.sync)
     implementation(projects.feature.gallery)
     implementation(projects.feature.canvas)
 

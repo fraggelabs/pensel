@@ -31,4 +31,22 @@
     <string name="gallery_sort_modified">Last edited</string>
     <string name="gallery_sort_created">Newest</string>
     <string name="gallery_sort_name">Name</string>
+    <string name="sync_title">Google Drive sync</string>
+    <string name="sync_button">Sync: %1$s</string>
+    <string name="sync_explanation">Keeps your drawings the same on all your devices. They are stored in a hidden Pensel folder in your Google Drive.</string>
+    <string name="sync_turn_on">Turn on sync</string>
+    <string name="sync_turn_off">Turn off sync</string>
+    <string name="sync_now">Sync now</string>
+    <string name="sync_allow_again">Allow access again</string>
+    <string name="sync_off">Off</string>
+    <string name="sync_syncing">Syncing …</string>
+    <string name="sync_up_to_date">Up to date</string>
+    <string name="sync_up_to_date_at">Up to date · %1$s</string>
+    <string name="sync_just_now">just now</string>
+    <string name="sync_waiting">Waiting to upload changes</string>
+    <string name="sync_offline">Offline – syncs when connected</string>
+    <string name="sync_needs_consent">Access to Google Drive has expired</string>
+    <string name="sync_failed">Some drawings could not be synced</string>
+    <string name="sync_declined">Sync was not turned on</string>
+    <string name="sync_pending">Not uploaded yet</string>
 </resources>
