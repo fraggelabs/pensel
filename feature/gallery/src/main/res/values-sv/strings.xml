@@ -28,8 +28,8 @@
     <string name="action_cancel">Avbryt</string>
 
     <string name="gallery_sort">Sortera</string>
-    <string name="gallery_sort_modified">Senast ändrad</string>
-    <string name="gallery_sort_created">Senast skapad</string>
+    <string name="gallery_sort_modified">Ändrad</string>
+    <string name="gallery_sort_created">Skapad</string>
     <string name="gallery_sort_name">Namn</string>
     <string name="sync_title">Synk med Google Drive</string>
     <string name="sync_button">Synk: %1$s</string>

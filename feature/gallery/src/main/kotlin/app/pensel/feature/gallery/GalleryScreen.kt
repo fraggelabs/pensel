@@ -90,6 +90,9 @@ import app.pensel.core.designsystem.icon.PenselIcons
 import app.pensel.core.designsystem.component.ThemePanelButton
 import app.pensel.core.designsystem.component.ExpandingPanelHost
 import app.pensel.core.designsystem.component.ExpandingPanelState
+import app.pensel.core.designsystem.component.ExpandingToolButton
+import app.pensel.core.designsystem.component.PanelPlacement
+import app.pensel.core.designsystem.component.ChoiceGroup
 import app.pensel.core.designsystem.component.SelectionColors
 import app.pensel.core.designsystem.theme.Radii
 import app.pensel.core.designsystem.theme.Spacing
@@ -172,7 +175,7 @@ fun GalleryScreen(
                         }
                     },
                     actions = {
-                        if (state.projects.size > 1) SortButton(state.sort, onSort)
+                        if (state.projects.size > 1) SortPanelButton(state.sort, onSort, panels)
                         SyncPanelButton(sync, onSyncAction, panels)
                         ThemePanelButton(panels)
                     },
@@ -334,24 +337,34 @@ private fun rememberThumbnail(path: String?, version: Long): ImageBitmap? {
     return image
 }
 
+/**
+ * The sort button: it grows into a panel with the sort order as a choice group, like the theme and sync panels.
+ * The panel stays open while choosing; tapping outside closes it.
+ */
 @Composable
-private fun SortButton(sort: ProjectSort, onSort: (ProjectSort) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        IconButton(onClick = { open = true }) {
-            Icon(Icons.AutoMirrored.Rounded.Sort, contentDescription = stringResource(R.string.gallery_sort))
-        }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }, shape = RoundedCornerShape(Radii.m)) {
-            ProjectSort.entries.forEach { option ->
-                DropdownMenuItem(
-                    text = { Text(option.label()) },
-                    trailingIcon = { if (option == sort) Icon(Icons.Rounded.Check, contentDescription = null) },
-                    onClick = { open = false; onSort(option) },
+private fun SortPanelButton(sort: ProjectSort, onSort: (ProjectSort) -> Unit, panels: ExpandingPanelState) {
+    ExpandingToolButton(
+        key = SortPanelKey,
+        state = panels,
+        contentDescription = stringResource(R.string.gallery_sort),
+        placement = PanelPlacement.Below,
+        panelContent = {
+            Column(Modifier.padding(Spacing.l)) {
+                Text(
+                    stringResource(R.string.gallery_sort),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = Spacing.s, bottom = Spacing.s),
                 )
+                ChoiceGroup(ProjectSort.entries, sort, onSort, label = { it.label() })
             }
-        }
+        },
+    ) {
+        Icon(Icons.AutoMirrored.Rounded.Sort, contentDescription = null)
     }
 }
+
+private object SortPanelKey
 
 @Composable
 private fun ProjectSort.label(): String = stringResource(

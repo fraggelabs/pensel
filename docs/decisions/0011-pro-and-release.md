@@ -20,7 +20,8 @@ Phase 9. Status: implemented; the purchase itself is verified only once the app 
 - The accent picker is a row of swatches in the ⋯ panel and in the gallery's theme panel. Both show the same
   `ThemeSettings` (theme, colours, accent as choice groups); in the gallery the theme button grows into that panel
   like the canvas toolbar's buttons (`ExpandingToolButton`), instead of the plain dropdown menu it was. The
-  sync button does the same: a fixed-width panel with status, account and actions ("Sync now" keeps it open). While Material You colours
+  sync button does the same: a fixed-width panel with status, account and actions ("Sync now" keeps it open), and so does sort (a choice group: Edited / Created / Name). All three gallery
+  buttons now work like the canvas toolbar. While Material You colours
   are in use (they bring their own accent) the swatches stay visible but greyed out (38 % opacity), so the choice is not
   hidden; tapping one switches back to Pensel's colours with that accent. Locked swatches show a lock; TalkBack reads
   "…, requires Pensel Pro". No explanatory text under the colour choices: panels and menus keep their size whatever

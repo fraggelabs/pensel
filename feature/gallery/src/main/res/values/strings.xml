@@ -28,8 +28,8 @@
     <string name="action_cancel">Cancel</string>
 
     <string name="gallery_sort">Sort</string>
-    <string name="gallery_sort_modified">Last edited</string>
-    <string name="gallery_sort_created">Newest</string>
+    <string name="gallery_sort_modified">Edited</string>
+    <string name="gallery_sort_created">Created</string>
     <string name="gallery_sort_name">Name</string>
     <string name="sync_title">Google Drive sync</string>
     <string name="sync_button">Sync: %1$s</string>
