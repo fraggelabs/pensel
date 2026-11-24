@@ -32,6 +32,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.alpha
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.Role
@@ -99,16 +101,14 @@ fun ThemeMenuButton(modifier: Modifier = Modifier) {
                     )
                 }
             }
-            if (choice.colors == ColorSource.Pensel || !systemColorsAvailable) {
-                HorizontalDivider()
-                Text(
-                    stringResource(R.string.accent_title),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 12.dp, top = 8.dp, end = 12.dp),
-                )
-                AccentPicker(Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
-            }
+            HorizontalDivider()
+            Text(
+                stringResource(R.string.accent_title),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 12.dp, top = 8.dp, end = 12.dp),
+            )
+            AccentPicker(Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
         }
     }
 }
@@ -140,25 +140,33 @@ private fun ColorSource.menuLabel(): String = stringResource(
 
 /**
  * The accent colours as a row of swatches (decision 0011). Pro accents show a lock until Pro is unlocked; tapping one
- * then opens the Pro sheet. Hidden while the system's Material You colours are in use (they bring their own accent).
+ * then opens the Pro sheet. While the system's Material You colours are in use (they bring their own accent) the
+ * swatches are greyed out; tapping one switches back to Pensel's colours with that accent.
  */
 @Composable
 fun AccentPicker(modifier: Modifier = Modifier) {
     val choice = LocalThemeChoice.current
-    if (choice.colors == ColorSource.System && systemColorsAvailable) return
+    val inactive = choice.colors == ColorSource.System && systemColorsAvailable
     val pro = LocalPro.current
     val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+    Column(modifier) {
+    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
         Accent.entries.forEach { accent ->
             val locked = accent.pro && !pro.unlocked
-            val selected = accent == choice.accent
+            val selected = accent == choice.accent && !inactive
             val name = if (locked) stringResource(R.string.accent_locked, accent.label()) else accent.label()
             Box(
                 Modifier
                     .size(44.dp)
                     .clip(CircleShape)
                     .selectable(selected = selected, role = Role.RadioButton) {
-                        if (locked) pro.onUnlock() else choice.onAccentChange(accent)
+                        when {
+                            locked -> pro.onUnlock()
+                            else -> {
+                                if (inactive) choice.onColorsChange(ColorSource.Pensel)
+                                choice.onAccentChange(accent)
+                            }
+                        }
                     }
                     .semantics { contentDescription = name },
                 contentAlignment = Alignment.Center,
@@ -166,6 +174,7 @@ fun AccentPicker(modifier: Modifier = Modifier) {
                 val ring = if (selected) MaterialTheme.colorScheme.onSurface else Color.Transparent
                 Box(
                     Modifier.size(40.dp).border(2.dp, ring, CircleShape).padding(4.dp).clip(CircleShape)
+                        .alpha(if (inactive) InactiveAlpha else 1f)
                         .background(accent.swatch(dark)),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -178,7 +187,19 @@ fun AccentPicker(modifier: Modifier = Modifier) {
             }
         }
     }
+    if (inactive) {
+        Text(
+            stringResource(R.string.accent_system_note),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 4.dp, start = 4.dp).widthIn(max = 320.dp),
+        )
+    }
+    }
 }
+
+/** Material's "disabled" emphasis: the swatches stay recognisable but clearly not in use. */
+private const val InactiveAlpha = 0.38f
 
 @Composable
 fun Accent.label(): String = stringResource(
