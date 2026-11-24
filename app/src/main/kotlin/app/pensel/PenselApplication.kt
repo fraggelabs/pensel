@@ -4,6 +4,9 @@ import android.app.Application
 import android.content.Context
 import app.pensel.core.storage.AppSettings
 import app.pensel.core.storage.ProjectStorage
+import app.pensel.core.engine.SketchSessions
+import app.pensel.core.sync.SyncHost
+import app.pensel.core.sync.SyncManager
 import app.pensel.feature.canvas.export.ImageExporter
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -22,6 +25,14 @@ class AppContainer(context: Context) {
     val storage = ProjectStorage(context, appScope)
     val settings = AppSettings(context)
     val exporter = ImageExporter(context)
+
+    /** Google Drive sync (phase 8, decision 0010). */
+    val syncManager = SyncManager(context.applicationContext, storage, settings, appScope)
+
+    init {
+        // A drawing merged by sync must not be reopened from a stale in-memory copy.
+        storage.onExternalChange = { id -> SketchSessions.discard(id.value) }
+    }
 
     /** The theme the user picked (plan §2.9). Read once at start, before the first frame, so it never flashes. */
     val theme = MutableStateFlow(ThemeMode.System)
@@ -52,6 +63,12 @@ class AppContainer(context: Context) {
     }
 }
 
-class PenselApplication : Application() {
+class PenselApplication : Application(), SyncHost {
     val container: AppContainer by lazy { AppContainer(this) }
+    override val syncManager: SyncManager get() = container.syncManager
+
+    override fun onCreate() {
+        super.onCreate()
+        container.syncManager.start()
+    }
 }

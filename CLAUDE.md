@@ -11,6 +11,7 @@ Material 3 Expressive, androidx.ink. Package `app.pensel`. Decisions and measure
 | `:core:model` | Pure Kotlin/JVM: camera and affine maths, `CommandHistory`, tools and brush specs, document records, `ObjectIdGenerator`, `AutosaveScheduler`, `ExportPlanner`. Fast JVM tests |
 | `:core:engine` | Everything Ink: `SketchView`/`DryInkView` (input, rendering), `SketchDocument` (layers → batches), commands, `BrushCatalog`, `DocumentCodec`, `SketchRasterizer` |
 | `:core:storage` | `ProjectStorage` (gallery index + one SQLite file per drawing), `DocumentFile` (format, migrations, recovery), `AppSettings` (DataStore) |
+| `:core:sync` | Google Drive sync (decision 0010): `SyncEngine` (one pass: upload, download, merge, deletes), `DriveRemoteStore` (REST v3, app folder), `DriveAuth` (`AuthorizationClient`), `SyncManager` + `SyncWorker` (WorkManager, status). The merge decision itself is `SyncMerge` in `:core:model`; applying it is `DocumentFile.mergeFrom` |
 | `:core:designsystem` | Tokens, `PenselTheme`, `ToolGroup`, `ExpandingToolButton`/panels, `ChoiceGroup`, theme picker |
 | `:feature:gallery`, `:feature:canvas` | Screens and ViewModels |
 | `:baselineprofile` | Baseline profile generator (runs against the `profiling` build type) |
@@ -43,7 +44,7 @@ export JAVA_HOME="/c/Program Files/Android/Android Studio/jbr"
 ./gradlew assembleBenchmark                                 # app.pensel.benchmark: release-like + dev HUD, for measurements
 ```
 - **Instrumented tests:** run them on the tablet, not in CI:
-  `ANDROID_SERIAL=<device> ./gradlew :core:storage:connectedDebugAndroidTest :core:engine:connectedDebugAndroidTest`.
+  `ANDROID_SERIAL=<device> ./gradlew :core:storage:connectedDebugAndroidTest :core:sync:connectedDebugAndroidTest :core:engine:connectedDebugAndroidTest`.
 - **Baseline profile:**
   1. Run `./gradlew :baselineprofile:connectedProfilingAndroidTest`.
   2. Copy `baselineprofile/build/outputs/connected_android_test_additional_output/…/*-startup-prof.txt` to

@@ -31,4 +31,21 @@
     <string name="gallery_sort_modified">Senast ändrad</string>
     <string name="gallery_sort_created">Senast skapad</string>
     <string name="gallery_sort_name">Namn</string>
+    <string name="sync_title">Synk med Google Drive</string>
+    <string name="sync_button">Synk: %1$s</string>
+    <string name="sync_explanation">Håller dina ritningar likadana på alla dina enheter. De sparas i en dold Pensel-mapp i din Google Drive.</string>
+    <string name="sync_turn_on">Slå på synk</string>
+    <string name="sync_turn_off">Stäng av synk</string>
+    <string name="sync_now">Synka nu</string>
+    <string name="sync_allow_again">Ge åtkomst igen</string>
+    <string name="sync_off">Av</string>
+    <string name="sync_syncing">Synkar …</string>
+    <string name="sync_up_to_date">Uppdaterad</string>
+    <string name="sync_up_to_date_at">Uppdaterad · %1$s</string>
+    <string name="sync_waiting">Väntar på att ladda upp ändringar</string>
+    <string name="sync_offline">Offline – synkar när du är ansluten</string>
+    <string name="sync_needs_consent">Åtkomsten till Google Drive har gått ut</string>
+    <string name="sync_failed">Vissa ritningar kunde inte synkas</string>
+    <string name="sync_declined">Synk slogs inte på</string>
+    <string name="sync_pending">Inte uppladdad än</string>
 </resources>

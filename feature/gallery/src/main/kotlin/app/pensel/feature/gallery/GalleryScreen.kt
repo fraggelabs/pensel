@@ -37,6 +37,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DriveFileRenameOutline
@@ -97,7 +98,12 @@ import app.pensel.core.model.ProjectSummary
 private val ThumbnailPaper = Color(0xFFFBF8F3)
 
 @Composable
-fun GalleryRoute(viewModel: GalleryViewModel, onOpenProject: (ProjectId) -> Unit) {
+fun GalleryRoute(
+    viewModel: GalleryViewModel,
+    onOpenProject: (ProjectId) -> Unit,
+    sync: GallerySync = GallerySync(),
+    onSyncAction: (SyncAction) -> Unit = {},
+) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val newName = stringResource(R.string.gallery_new_project_name, state.projects.size + 1)
     val copySuffix = stringResource(R.string.gallery_copy_suffix)
@@ -111,6 +117,8 @@ fun GalleryRoute(viewModel: GalleryViewModel, onOpenProject: (ProjectId) -> Unit
         onUndoDelete = viewModel::undoDelete,
         onCommitDelete = viewModel::commitDelete,
         onSort = viewModel::setSort,
+        sync = sync,
+        onSyncAction = onSyncAction,
     )
 }
 
@@ -125,6 +133,8 @@ fun GalleryScreen(
     onUndoDelete: () -> Unit,
     onCommitDelete: () -> Unit,
     onSort: (ProjectSort) -> Unit,
+    sync: GallerySync = GallerySync(),
+    onSyncAction: (SyncAction) -> Unit = {},
 ) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val snackbar = remember { SnackbarHostState() }
@@ -158,6 +168,7 @@ fun GalleryScreen(
                 },
                 actions = {
                     if (state.projects.size > 1) SortButton(state.sort, onSort)
+                    SyncMenuButton(sync, onSyncAction)
                     ThemeMenuButton()
                 },
                 scrollBehavior = scrollBehavior,
@@ -197,6 +208,7 @@ fun GalleryScreen(
                     items(state.projects, key = { it.id.value }) { project ->
                         ProjectCard(
                             project = project,
+                            pending = sync.on && project.id in sync.pending,
                             onOpen = { onOpen(project.id) },
                             onRename = { renaming = project },
                             onDuplicate = { onDuplicate(project) },
@@ -222,6 +234,7 @@ fun GalleryScreen(
 @Composable
 private fun ProjectCard(
     project: ProjectSummary,
+    pending: Boolean,
     onOpen: () -> Unit,
     onRename: () -> Unit,
     onDuplicate: () -> Unit,
@@ -260,12 +273,23 @@ private fun ProjectCard(
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = Spacing.xs, top = Spacing.s)) {
             Column(Modifier.weight(1f)) {
                 Text(project.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(
-                    "$edited · $layers",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (pending) {
+                        // Changes not uploaded yet (sync on).
+                        Icon(
+                            Icons.Rounded.CloudUpload,
+                            contentDescription = stringResource(R.string.sync_pending),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(end = Spacing.xs).size(14.dp),
+                        )
+                    }
+                    Text(
+                        "$edited · $layers",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                    )
+                }
             }
             Box {
                 IconButton(onClick = { menuOpen = true }) {

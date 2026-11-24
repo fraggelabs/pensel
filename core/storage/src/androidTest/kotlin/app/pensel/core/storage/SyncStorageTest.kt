@@ -53,21 +53,21 @@ class SyncStorageTest {
         BrushSpec(BrushKind.InkPen, 2f, 0xFF000000.toInt(), 0.3f, true), 0.1f, byteArrayOf(1, 2, 3),
     )
 
-    private fun draw(storage: ProjectStorage, id: ProjectId, vararg ids: Long) = runBlocking {
+    private fun draw(storage: ProjectStorage, id: ProjectId, vararg ids: Long) = runBlocking<Unit> {
         storage.save(id) { DocumentChanges(ids.map(::stroke), layers = listOf(layerA), strokeCount = ids.size, layerCount = 1) }.await()
     }
 
     private fun file(name: String) = File(root, name).apply { parentFile?.mkdirs() }
 
     /** Device 1 → "Drive" → device 2, as the sync engine does it. */
-    private fun upload(from: ProjectStorage, id: ProjectId, name: String, version: Long): File = runBlocking {
+    private fun upload(from: ProjectStorage, id: ProjectId, name: String, version: Long): File = runBlocking<Unit> {
         val copy = file(name)
         val up = from.exportForUpload(id, copy)!!
         from.markSynced(id, up.record.changed, "remote-$id", version)
         copy
     }
 
-    @Test fun newAndChangedDrawingsArePendingUntilUploaded() = runBlocking {
+    @Test fun newAndChangedDrawingsArePendingUntilUploaded() = runBlocking<Unit> {
         val id = device1.create("Skiss")
         assertThat(device1.syncRecords.value.getValue(id).pending).isTrue()
         upload(device1, id, "up1", 1)
@@ -78,7 +78,7 @@ class SyncStorageTest {
         assertThat(device1.syncRecords.value.getValue(id).pending).isTrue()
     }
 
-    @Test fun importedDrawingAppearsInTheGalleryAndMergesBack() = runBlocking {
+    @Test fun importedDrawingAppearsInTheGalleryAndMergesBack() = runBlocking<Unit> {
         val id = device1.create("Skiss")
         draw(device1, id, 1, 2)
         val remote = upload(device1, id, "up1", 1)
@@ -101,7 +101,7 @@ class SyncStorageTest {
         assertThat(device1.projects.first().single().objectCount).isEqualTo(4)
     }
 
-    @Test fun openDrawingsAreLeftAlone() = runBlocking {
+    @Test fun openDrawingsAreLeftAlone() = runBlocking<Unit> {
         val id = device1.create("Skiss")
         val remote = upload(device1, id, "up1", 1)
         device1.setOpen(id, true)
@@ -112,7 +112,7 @@ class SyncStorageTest {
         assertThat(device1.projects.first()).isEmpty()
     }
 
-    @Test fun deletesWaitForUploadButNeverUploadedDrawingsJustGo() = runBlocking {
+    @Test fun deletesWaitForUploadButNeverUploadedDrawingsJustGo() = runBlocking<Unit> {
         val local = device1.create("Bara här")
         device1.delete(local)
         assertThat(device1.syncRecords.value).doesNotContainKey(local)
@@ -127,7 +127,7 @@ class SyncStorageTest {
         assertThat(device1.syncRecords.value).doesNotContainKey(synced)
     }
 
-    @Test fun remoteDeleteKeepsADrawingChangedAfterwards() = runBlocking {
+    @Test fun remoteDeleteKeepsADrawingChangedAfterwards() = runBlocking<Unit> {
         val id = device1.create("Skiss")
         upload(device1, id, "up1", 1)
         val deletedAt = time++

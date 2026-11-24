@@ -256,8 +256,11 @@ class ProjectStorage(
     // ------------------------------------------------------------------------------------------------- Sync
 
     /** The canvas has this drawing open (or closed it): sync leaves open drawings alone (decision 0010 D5). */
-    fun setOpen(id: ProjectId, open: Boolean) {
-        if (open) openDrawings += id else openDrawings -= id
+    override fun setOpen(id: ProjectId, open: Boolean) {
+        if (open) { openDrawings += id; return }
+        openDrawings -= id
+        // Changes made while it was open were held back: sync them now.
+        if (syncState.value[id]?.pending == true) changes.tryEmit(id)
     }
 
     fun isOpen(id: ProjectId): Boolean = id in openDrawings
