@@ -37,6 +37,8 @@ data class DocumentMeta(
     val zoom: Double = 1.0,
     val rotation: Double = 0.0,
     val background: CanvasBackground = CanvasBackground.Dots,
+    /** Paper colour (ARGB), see [PaperColors]. */
+    val paper: Int = PaperColors.Default,
     val activeLayer: LayerId? = null,
 )
 

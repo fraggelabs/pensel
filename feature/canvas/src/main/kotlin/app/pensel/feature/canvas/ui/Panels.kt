@@ -44,6 +44,8 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
+import androidx.compose.material3.LocalAbsoluteTonalElevation
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -65,6 +67,8 @@ import app.pensel.core.designsystem.component.ToolToggle
 import app.pensel.core.designsystem.component.SelectionColors
 import app.pensel.core.designsystem.component.ChoiceGroup
 import app.pensel.core.designsystem.component.ThemeChoiceGroup
+import app.pensel.core.designsystem.component.ColorSourceChoiceGroup
+import app.pensel.core.designsystem.theme.systemColorsAvailable
 import app.pensel.core.designsystem.theme.Radii
 import app.pensel.core.designsystem.theme.Spacing
 import app.pensel.core.model.ArtColor
@@ -72,6 +76,7 @@ import app.pensel.core.model.BrushKind
 import app.pensel.core.model.BrushSettings
 import app.pensel.core.model.CanvasBackground
 import app.pensel.core.model.Handedness
+import app.pensel.core.model.PaperColors
 import app.pensel.core.model.LassoMode
 import app.pensel.core.model.SelectionShape
 import app.pensel.core.model.SideButtonAction
@@ -108,6 +113,7 @@ private val PanelPadding = Spacing.l
 private val SwatchSize = 44.dp
 /** Background for previews of very light colours. */
 private val PreviewSlate = Color(0xFF3A3836)
+private val PreviewSlateLight = Color(0xFFE8E5E0)
 
 @Composable
 private fun PanelTitle(text: String) {
@@ -138,6 +144,7 @@ internal fun BrushPanel(
     showPicker: Boolean,
     onPickBrush: (BrushKind) -> Unit,
     onChange: ((BrushSettings) -> BrushSettings) -> Unit,
+    paper: Int = PaperColors.Default,
 ) {
     Column(Modifier.padding(PanelPadding).verticalScroll(rememberScrollState())) {
         PanelTitle(kind.label())
@@ -149,7 +156,7 @@ internal fun BrushPanel(
             }
             Spacer(Modifier.height(Spacing.m))
         }
-        BrushPreview(kind, settings, color)
+        BrushPreview(kind, settings, color, paper)
         SectionLabel(stringResource(R.string.brush_size), "%.1f".format(settings.size))
         Slider(value = sizeToSlider(settings.size), onValueChange = { v -> onChange { it.copy(size = sliderToSize(v)) } })
         SectionLabel(stringResource(R.string.brush_opacity), "${(settings.opacity * 100).toInt()} %")
@@ -167,9 +174,15 @@ internal fun BrushPanel(
 
 /** The brush as the canvas will draw it: a real Ink stroke on a piece of paper. */
 @Composable
-private fun BrushPreview(kind: BrushKind, settings: BrushSettings, color: ArtColor) {
-    // Light ink (white, pale yellow …) would vanish on the paper: show it on a dark slate instead.
-    val background = if (color.toComposeColor().luminance() > 0.8f) PreviewSlate else PaperColor
+private fun BrushPreview(kind: BrushKind, settings: BrushSettings, color: ArtColor, paper: Int) {
+    // Drawn on the drawing's own paper. Ink that would vanish on it (white on light paper, black on dark) is shown on a
+    // contrasting slate instead.
+    val tooClose = kotlin.math.abs(PaperColors.luminance(color.argb or 0xFF000000.toInt()) - PaperColors.luminance(paper)) < 0.2
+    val background = when {
+        !tooClose -> Color(paper)
+        PaperColors.isDark(paper) -> PreviewSlateLight
+        else -> PreviewSlate
+    }
     Surface(shape = RoundedCornerShape(Radii.m), color = background, modifier = Modifier.fillMaxWidth().height(72.dp)) {
         InkBrushPreview(BrushSpec.of(kind, settings, color, zoom = 1f), Modifier.fillMaxWidth().height(72.dp))
     }
@@ -300,7 +313,7 @@ private fun HexField(current: ArtColor, onSelect: (ArtColor) -> Unit) {
 }
 
 @Composable
-private fun Swatch(color: ArtColor, selected: Boolean, onClick: () -> Unit) {
+private fun Swatch(color: ArtColor, selected: Boolean, onClick: () -> Unit, description: String? = null) {
     val c = color.toComposeColor()
     // Selected swatch morphs circle → soft square. The Surface(selected, onClick) overload clips the
     // ripple/hover/focus indication to that shape.
@@ -309,7 +322,9 @@ private fun Swatch(color: ArtColor, selected: Boolean, onClick: () -> Unit) {
         animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
         label = "swatchCorner",
     )
-    Surface(
+    // A swatch shows its exact colour: no tonal-elevation tint (M3 tints a surface that matches the theme surface,
+    // which turned the white swatch mint or pink inside the elevated panel).
+    CompositionLocalProvider(LocalAbsoluteTonalElevation provides 0.dp) { Surface(
         selected = selected,
         onClick = onClick,
         shape = RoundedCornerShape(corner),
@@ -318,7 +333,7 @@ private fun Swatch(color: ArtColor, selected: Boolean, onClick: () -> Unit) {
         modifier = Modifier
             .size(SwatchSize)
             .semantics {
-                contentDescription = color.toHex()
+                contentDescription = description ?: color.toHex()
                 role = Role.RadioButton
             },
     ) {
@@ -327,6 +342,7 @@ private fun Swatch(color: ArtColor, selected: Boolean, onClick: () -> Unit) {
                 Icon(Icons.Rounded.Check, contentDescription = null, tint = if (c.luminance() > 0.5f) Color.Black else Color.White)
             }
         }
+    }
     }
 }
 
@@ -455,6 +471,8 @@ private fun RenameLayerDialog(current: String, placeholder: String, onDismiss: (
 internal fun MorePanel(
     background: CanvasBackground,
     handedness: Handedness,
+    paper: Int,
+    onPaper: (Int) -> Unit,
     rotated: Boolean,
     onBackground: (CanvasBackground) -> Unit,
     onHandedness: (Handedness) -> Unit,
@@ -502,6 +520,14 @@ internal fun MorePanel(
             onSelect = onBackground,
             label = { option -> option.label() },
         )
+        SectionLabel(stringResource(R.string.more_paper))
+        Spacer(Modifier.height(Spacing.s))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+            PaperColors.Presets.forEach { p ->
+                Swatch(ArtColor(p), selected = p == paper, onClick = { onPaper(p) }, description = paperName(p))
+            }
+        }
+        Spacer(Modifier.height(Spacing.s))
         SectionLabel(stringResource(R.string.more_handedness))
         Spacer(Modifier.height(Spacing.s))
         ChoiceGroup(
@@ -514,6 +540,11 @@ internal fun MorePanel(
         SectionLabel(stringResource(app.pensel.core.designsystem.R.string.theme_title))
         Spacer(Modifier.height(Spacing.s))
         ThemeChoiceGroup()
+        if (systemColorsAvailable) {
+            SectionLabel(stringResource(app.pensel.core.designsystem.R.string.colors_title))
+            Spacer(Modifier.height(Spacing.s))
+            ColorSourceChoiceGroup()
+        }
         HorizontalDivider(Modifier.padding(vertical = Spacing.m))
         MenuRow(Icons.Rounded.VisibilityOff, stringResource(R.string.more_hide_ui), onHideChrome)
     }
@@ -554,5 +585,15 @@ private fun SideButtonAction.label(): String = stringResource(
         SideButtonAction.Select -> R.string.pen_button_select
         SideButtonAction.Eyedropper -> R.string.pen_button_eyedropper
         SideButtonAction.Off -> R.string.pen_button_off
+    },
+)
+
+@Composable
+private fun paperName(argb: Int): String = stringResource(
+    when (argb) {
+        PaperColors.White -> R.string.paper_white
+        PaperColors.Toned -> R.string.paper_toned
+        PaperColors.Dark -> R.string.paper_dark
+        else -> R.string.paper_default
     },
 )

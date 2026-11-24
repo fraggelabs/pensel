@@ -10,6 +10,7 @@ import app.pensel.core.model.DocumentChanges
 import app.pensel.core.model.DocumentMeta
 import app.pensel.core.model.LayerId
 import app.pensel.core.model.LayerRecord
+import app.pensel.core.model.PaperColors
 import app.pensel.core.model.LoadOutcome
 import app.pensel.core.model.StoredDocument
 import app.pensel.core.model.StrokeRecord
@@ -123,6 +124,7 @@ internal class DocumentFile(val file: File) {
             rotation = camera?.get(3) ?: 0.0,
             background = map[KeyBackground]?.let { name -> CanvasBackground.entries.firstOrNull { it.name == name } } ?: CanvasBackground.Dots,
             activeLayer = map[KeyActiveLayer]?.let(::LayerId),
+            paper = map[KeyPaper]?.toLongOrNull(16)?.toInt() ?: PaperColors.Default,
         )
     }
 
@@ -257,6 +259,7 @@ internal class DocumentFile(val file: File) {
         meta.name?.let { putMeta(db, KeyName, it) }
         putMeta(db, KeyCamera, "${meta.centerX};${meta.centerY};${meta.zoom};${meta.rotation}")
         putMeta(db, KeyBackground, meta.background.name)
+        putMeta(db, KeyPaper, "%08X".format(meta.paper))
         meta.activeLayer?.let { putMeta(db, KeyActiveLayer, it.value) }
     }
 
@@ -296,6 +299,7 @@ internal class DocumentFile(val file: File) {
         private const val KeyCamera = "camera"
         private const val KeyBackground = "background"
         private const val KeyActiveLayer = "active_layer"
+        private const val KeyPaper = "paper"
 
         fun objectKey(id: Long) = "o:$id"
         fun layerKey(id: String) = "l:$id"

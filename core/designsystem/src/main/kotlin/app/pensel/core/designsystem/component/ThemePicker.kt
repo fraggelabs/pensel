@@ -21,12 +21,37 @@ import app.pensel.core.designsystem.R
 import app.pensel.core.designsystem.theme.LocalThemeChoice
 import app.pensel.core.designsystem.theme.Radii
 import app.pensel.core.designsystem.theme.ThemeMode
+import app.pensel.core.designsystem.theme.ColorSource
+import app.pensel.core.designsystem.theme.systemColorsAvailable
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
 
 /** System / Light / Dark as a choice group, wired to the app's theme setting. */
 @Composable
 fun ThemeChoiceGroup(modifier: Modifier = Modifier) {
     val choice = LocalThemeChoice.current
     ChoiceGroup(ThemeMode.entries, choice.mode, choice.onChange, label = { it.label() }, modifier = modifier)
+}
+
+/** Pensel / System colours as a choice group (nothing where the system has no Material You colours). */
+@Composable
+fun ColorSourceChoiceGroup(modifier: Modifier = Modifier) {
+    if (!systemColorsAvailable) return
+    val choice = LocalThemeChoice.current
+    Column(modifier) {
+        ChoiceGroup(ColorSource.entries, choice.colors, choice.onColorsChange, label = { it.label() })
+        if (choice.colors == ColorSource.System) {
+            Text(
+                stringResource(R.string.colors_system_note),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 6.dp, start = 4.dp),
+            )
+        }
+    }
 }
 
 /** An icon button with a menu of the three theme modes (for app bars). */
@@ -46,6 +71,16 @@ fun ThemeMenuButton(modifier: Modifier = Modifier) {
                     onClick = { open = false; choice.onChange(mode) },
                 )
             }
+            if (systemColorsAvailable) {
+                HorizontalDivider()
+                ColorSource.entries.forEach { source ->
+                    DropdownMenuItem(
+                        text = { Text(source.menuLabel()) },
+                        trailingIcon = { if (source == choice.colors) Icon(Icons.Rounded.Check, contentDescription = null) },
+                        onClick = { open = false; choice.onColorsChange(source) },
+                    )
+                }
+            }
         }
     }
 }
@@ -56,5 +91,21 @@ fun ThemeMode.label(): String = stringResource(
         ThemeMode.System -> R.string.theme_system
         ThemeMode.Light -> R.string.theme_light
         ThemeMode.Dark -> R.string.theme_dark
+    },
+)
+
+@Composable
+fun ColorSource.label(): String = stringResource(
+    when (this) {
+        ColorSource.Pensel -> R.string.colors_pensel
+        ColorSource.System -> R.string.colors_system
+    },
+)
+
+@Composable
+private fun ColorSource.menuLabel(): String = stringResource(
+    when (this) {
+        ColorSource.Pensel -> R.string.colors_pensel_menu
+        ColorSource.System -> R.string.colors_system_menu
     },
 )

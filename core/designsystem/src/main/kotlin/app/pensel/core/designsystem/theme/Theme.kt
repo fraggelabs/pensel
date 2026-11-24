@@ -24,10 +24,25 @@ import androidx.compose.ui.text.font.FontWeight
 
 enum class ThemeMode { System, Light, Dark }
 
-/** The theme the user chose and how to change it, for theme pickers anywhere in the app. */
-class ThemeChoice(val mode: ThemeMode, val onChange: (ThemeMode) -> Unit)
+/**
+ * Where the UI colours come from. [Pensel] (default) is the app's own palette, checked for contrast in light and dark.
+ * [System] uses Android's Material You colours (from the wallpaper or the device's colour palette, Android 12+);
+ * they differ per device and their contrast is not checked by Pensel.
+ */
+enum class ColorSource { Pensel, System }
 
-val LocalThemeChoice = compositionLocalOf { ThemeChoice(ThemeMode.System) {} }
+/** Whether the system offers Material You colours at all. */
+val systemColorsAvailable: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+
+/** The theme the user chose and how to change it, for theme pickers anywhere in the app. */
+class ThemeChoice(
+    val mode: ThemeMode,
+    val onChange: (ThemeMode) -> Unit,
+    val colors: ColorSource = ColorSource.Pensel,
+    val onColorsChange: (ColorSource) -> Unit = {},
+)
+
+val LocalThemeChoice = compositionLocalOf { ThemeChoice(ThemeMode.System, {}) }
 
 /**
  * App theme. Only affects UI chrome – artwork colours live in the document model ([app.pensel.core.model.ArtColor])
@@ -36,7 +51,7 @@ val LocalThemeChoice = compositionLocalOf { ThemeChoice(ThemeMode.System) {} }
 @Composable
 fun PenselTheme(
     mode: ThemeMode = ThemeMode.System,
-    dynamicColor: Boolean = true,
+    colorSource: ColorSource = ColorSource.Pensel,
     content: @Composable () -> Unit,
 ) {
     val dark = when (mode) {
@@ -46,7 +61,7 @@ fun PenselTheme(
     }
     val context = LocalContext.current
     val colors = when {
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
+        colorSource == ColorSource.System && systemColorsAvailable ->
             if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         dark -> PenselDarkColors
         else -> PenselLightColors

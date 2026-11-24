@@ -34,10 +34,11 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             val theme by container.theme.collectAsState()
-            PenselTheme(mode = theme) {
+            val colors by container.colors.collectAsState()
+            PenselTheme(mode = theme, colorSource = colors) {
                 CompositionLocalProvider(
                     LocalCanvasDevTools provides (BuildConfig.BUILD_TYPE != "release"),
-                    LocalThemeChoice provides ThemeChoice(theme, container::setTheme),
+                    LocalThemeChoice provides ThemeChoice(theme, container::setTheme, colors, container::setColors),
                 ) {
                     PenselNavigation(container, reopen)
                 }

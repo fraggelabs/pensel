@@ -6,4 +6,11 @@
     <string name="theme_dark">Dark</string>
 
     <string name="panel_close">Close panel</string>
+
+    <string name="colors_title">Colours</string>
+    <string name="colors_pensel">Standard</string>
+    <string name="colors_system">System</string>
+    <string name="colors_pensel_menu">Standard colours</string>
+    <string name="colors_system_menu">System colours</string>
+    <string name="colors_system_note">From your wallpaper or device palette. Contrast may vary.</string>
 </resources>

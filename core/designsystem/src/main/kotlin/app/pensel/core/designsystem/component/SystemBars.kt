@@ -9,24 +9,24 @@ import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 
 /**
- * Forces dark system-bar icons while this composable is shown. Used over the canvas, whose paper colour is a
+ * Forces system-bar icons to suit the canvas while shown: dark icons on light paper, light ones on dark paper ([darkIcons]). Used over the canvas, whose paper colour is a
  * document setting (light by default) and therefore independent of the UI theme. Restores the previous
  * appearance when it leaves composition.
  */
 @Composable
-fun DarkSystemBarIcons(enabled: Boolean = true) {
+fun DarkSystemBarIcons(enabled: Boolean = true, darkIcons: Boolean = true) {
     val view = LocalView.current
     if (view.isInEditMode) return
     // Keyed on the theme too: when it changes, the theme sets the icons first and this effect wins again after.
     val scheme = MaterialTheme.colorScheme.surface
-    DisposableEffect(view, enabled, scheme) {
+    DisposableEffect(view, enabled, darkIcons, scheme) {
         val window = view.context.findActivity()?.window ?: return@DisposableEffect onDispose {}
         val controller = WindowCompat.getInsetsController(window, view)
         val previousStatus = controller.isAppearanceLightStatusBars
         val previousNav = controller.isAppearanceLightNavigationBars
         if (enabled) {
-            controller.isAppearanceLightStatusBars = true
-            controller.isAppearanceLightNavigationBars = true
+            controller.isAppearanceLightStatusBars = darkIcons
+            controller.isAppearanceLightNavigationBars = darkIcons
         }
         onDispose {
             controller.isAppearanceLightStatusBars = previousStatus

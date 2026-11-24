@@ -15,6 +15,7 @@ import androidx.ink.rendering.android.canvas.CanvasStrokeRenderer
 import app.pensel.core.model.Affine2D
 import app.pensel.core.model.Camera
 import app.pensel.core.model.CanvasBackground
+import app.pensel.core.model.PaperColors
 import app.pensel.core.model.SelectionFrame
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -39,7 +40,8 @@ internal class DryInkView(
 ) : View(context) {
     var camera = Camera()
     var background = CanvasBackground.Dots
-    var paperColor = 0xFFFBF8F3.toInt()
+    var paperColor = PaperColors.Default
+        private set
 
     // Overlays owned by SketchView.
     var lassoPath: Path? = null
@@ -61,6 +63,15 @@ internal class DryInkView(
     private val bounds = DoubleArray(4)
     private val patternPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x1F2A2622; strokeCap = Paint.Cap.ROUND }
     private val patternStrong = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x2E2A2622 }
+
+    /** New paper colour; dark paper gets light pattern lines so dots and grids stay visible. */
+    fun setPaper(argb: Int) {
+        paperColor = argb
+        val dark = PaperColors.isDark(argb)
+        patternPaint.color = if (dark) 0x2EFFFFFF else 0x1F2A2622
+        patternStrong.color = if (dark) 0x47FFFFFF else 0x2E2A2622
+        invalidate()
+    }
     private val overlayPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE; color = 0xFF3D6FD8.toInt(); strokeWidth = 2f * resources.displayMetrics.density
         pathEffect = DashPathEffect(floatArrayOf(12f, 8f), 0f)
