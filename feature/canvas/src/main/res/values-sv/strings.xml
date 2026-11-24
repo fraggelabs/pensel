@@ -112,8 +112,6 @@
     <string name="more_paper">Papper</string>
     <string name="paper_default">Benvit</string>
     <string name="paper_white">Vit</string>
-    <string name="paper_grey">Grå</string>
-    <string name="paper_kraft">Kraftpapper</string>
+    <string name="paper_toned">Tonad</string>
     <string name="paper_dark">Mörk</string>
-    <string name="paper_black">Svart</string>
 </resources>

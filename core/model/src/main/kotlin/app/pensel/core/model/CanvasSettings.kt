@@ -21,11 +21,11 @@ value class LayerId(val value: String)
 object PaperColors {
     const val Default: Int = 0xFFFBF8F3.toInt()
     const val White: Int = 0xFFFFFFFF.toInt()
-    const val Grey: Int = 0xFFE4E2DE.toInt()
-    const val Kraft: Int = 0xFFD8C6A5.toInt()
-    const val Dark: Int = 0xFF34312D.toInt()
-    const val Black: Int = 0xFF141414.toInt()
-    val Presets = listOf(Default, White, Grey, Kraft, Dark, Black)
+    /** Mid-tone grey: dark lines plus white highlights, the classic toned-paper sketch. */
+    const val Toned: Int = 0xFFC9C5BE.toInt()
+    /** Deep graphite rather than pure black: softer contrast, light lines read well. */
+    const val Dark: Int = 0xFF2E2C29.toInt()
+    val Presets = listOf(Default, White, Toned, Dark)
 
     /** Relative luminance (0–1, sRGB) of an opaque ARGB colour. */
     fun luminance(argb: Int): Double {

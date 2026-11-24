@@ -5,12 +5,11 @@ import org.junit.Test
 
 class PaperColorsTest {
     @Test fun lightPapersAreLight() {
-        for (p in listOf(PaperColors.Default, PaperColors.White, PaperColors.Grey, PaperColors.Kraft)) assertThat(PaperColors.isDark(p)).isFalse()
+        for (p in listOf(PaperColors.Default, PaperColors.White, PaperColors.Toned)) assertThat(PaperColors.isDark(p)).isFalse()
     }
 
     @Test fun darkPapersAreDark() {
         assertThat(PaperColors.isDark(PaperColors.Dark)).isTrue()
-        assertThat(PaperColors.isDark(PaperColors.Black)).isTrue()
     }
 
     @Test fun luminanceEnds() {

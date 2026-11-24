@@ -44,6 +44,8 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
+import androidx.compose.material3.LocalAbsoluteTonalElevation
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -320,7 +322,9 @@ private fun Swatch(color: ArtColor, selected: Boolean, onClick: () -> Unit, desc
         animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
         label = "swatchCorner",
     )
-    Surface(
+    // A swatch shows its exact colour: no tonal-elevation tint (M3 tints a surface that matches the theme surface,
+    // which turned the white swatch mint or pink inside the elevated panel).
+    CompositionLocalProvider(LocalAbsoluteTonalElevation provides 0.dp) { Surface(
         selected = selected,
         onClick = onClick,
         shape = RoundedCornerShape(corner),
@@ -338,6 +342,7 @@ private fun Swatch(color: ArtColor, selected: Boolean, onClick: () -> Unit, desc
                 Icon(Icons.Rounded.Check, contentDescription = null, tint = if (c.luminance() > 0.5f) Color.Black else Color.White)
             }
         }
+    }
     }
 }
 
@@ -587,10 +592,8 @@ private fun SideButtonAction.label(): String = stringResource(
 private fun paperName(argb: Int): String = stringResource(
     when (argb) {
         PaperColors.White -> R.string.paper_white
-        PaperColors.Grey -> R.string.paper_grey
-        PaperColors.Kraft -> R.string.paper_kraft
+        PaperColors.Toned -> R.string.paper_toned
         PaperColors.Dark -> R.string.paper_dark
-        PaperColors.Black -> R.string.paper_black
         else -> R.string.paper_default
     },
 )

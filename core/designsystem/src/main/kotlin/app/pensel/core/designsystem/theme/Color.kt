@@ -7,10 +7,21 @@ import androidx.compose.ui.graphics.Color
 
 /*
  * Fallback scheme (used when Dynamic Color is unavailable or disabled).
- * Seed: warm graphite neutrals with a coral accent – calm enough to sit next to artwork for hours,
- * with one clear accent for the active tool. Tones follow the M3 tonal-palette roles.
+ * Seed: graphite neutrals with a turquoise accent – calm enough to sit next to artwork for hours, with one clear
+ * accent for the active tool. Coral, slate and sage are kept for secondary roles and future accent choices. Tones follow the M3 tonal-palette roles.
  */
 private object Tones {
+    // Turquoise accent (default). Light theme: the lightest turquoise that still has 3:1 against the panels
+    // (#F0F0F2, where sliders and switches sit) and 4.5:1 for the dark text on it. Dark theme: a light turquoise
+    // with dark text (8.2:1).
+    val teal10 = Color(0xFF00201D)
+    val teal20 = Color(0xFF003733)
+    val teal30 = Color(0xFF005049)
+    val teal50 = Color(0xFF149A8D)
+    val teal80 = Color(0xFF5EE0D2)
+    val teal90 = Color(0xFFB4F1EA)
+    val teal95 = Color(0xFFD9F8F4)
+
     val coral10 = Color(0xFF3A0B04)
     val coral20 = Color(0xFF5C1A0E)
     val coral30 = Color(0xFF7E2B1B)
@@ -76,7 +87,7 @@ private object LightNeutrals {
 internal val PenselLightColors: ColorScheme = with(Tones) {
     val n = LightNeutrals
     lightColorScheme(
-        primary = coral40, onPrimary = neutral100, primaryContainer = coral90, onPrimaryContainer = coral30,
+        primary = teal50, onPrimary = teal10, primaryContainer = teal90, onPrimaryContainer = teal30,
         secondary = slate40, onSecondary = neutral100, secondaryContainer = slate90, onSecondaryContainer = slate30,
         tertiary = sage40, onTertiary = neutral100, tertiaryContainer = sage90, onTertiaryContainer = sage30,
         background = n.white, onBackground = n.n10,
@@ -86,13 +97,13 @@ internal val PenselLightColors: ColorScheme = with(Tones) {
         surfaceContainerLowest = n.white, surfaceContainerLow = n.n97, surfaceContainer = n.n95,
         surfaceContainerHigh = n.n93, surfaceContainerHighest = n.n91,
         outline = n.n50, outlineVariant = n.n80,
-        inverseSurface = n.n20, inverseOnSurface = n.n95, inversePrimary = coral80,
+        inverseSurface = n.n20, inverseOnSurface = n.n95, inversePrimary = teal80,
     )
 }
 
 internal val PenselDarkColors: ColorScheme = with(Tones) {
     darkColorScheme(
-        primary = coral80, onPrimary = coral20, primaryContainer = coral30, onPrimaryContainer = coral90,
+        primary = teal80, onPrimary = teal20, primaryContainer = teal30, onPrimaryContainer = teal90,
         secondary = slate80, onSecondary = slate20, secondaryContainer = slate30, onSecondaryContainer = slate90,
         tertiary = sage80, onTertiary = sage20, tertiaryContainer = sage30, onTertiaryContainer = sage90,
         background = neutral6, onBackground = neutral90,
@@ -102,6 +113,6 @@ internal val PenselDarkColors: ColorScheme = with(Tones) {
         surfaceContainerLowest = neutral4, surfaceContainerLow = neutral10, surfaceContainer = neutral12,
         surfaceContainerHigh = neutral17, surfaceContainerHighest = neutral22,
         outline = nv60, outlineVariant = nv30,
-        inverseSurface = neutral90, inverseOnSurface = neutral20, inversePrimary = coral40,
+        inverseSurface = neutral90, inverseOnSurface = neutral20, inversePrimary = teal50,
     )
 }
