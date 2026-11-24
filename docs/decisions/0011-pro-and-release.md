@@ -17,7 +17,9 @@ Phase 9. Status: implemented; the purchase itself is verified only once the app 
   panels (`#F0F0F2` light, `#221F1D` dark) and its text at least 4.5:1. Amber keeps dark text in both themes; in light
   theme `#B67E00` is the lightest amber that passes both checks. A chosen Pro accent shows as turquoise while Pro is
   locked and comes back with Pro.
-- The accent picker is a row of swatches in the ⋯ panel and in the gallery's theme menu. While Material You colours
+- The accent picker is a row of swatches in the ⋯ panel and in the gallery's theme panel. Both show the same
+  `ThemeSettings` (theme, colours, accent as choice groups); in the gallery the theme button grows into that panel
+  like the canvas toolbar's buttons (`ExpandingToolButton`), instead of the plain dropdown menu it was. While Material You colours
   are in use (they bring their own accent) the swatches stay visible but greyed out (38 % opacity), so the choice is not
   hidden; tapping one switches back to Pensel's colours with that accent. Locked swatches show a lock; TalkBack reads
   "…, requires Pensel Pro". No explanatory text under the colour choices: panels and menus keep their size whatever

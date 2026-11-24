@@ -66,9 +66,7 @@ import androidx.compose.ui.unit.dp
 import app.pensel.core.designsystem.component.ToolToggle
 import app.pensel.core.designsystem.component.SelectionColors
 import app.pensel.core.designsystem.component.ChoiceGroup
-import app.pensel.core.designsystem.component.ThemeChoiceGroup
-import app.pensel.core.designsystem.component.ColorSourceChoiceGroup
-import app.pensel.core.designsystem.component.AccentPicker
+import app.pensel.core.designsystem.component.ThemeSettings
 import app.pensel.core.designsystem.theme.systemColorsAvailable
 import app.pensel.core.designsystem.theme.Radii
 import app.pensel.core.designsystem.theme.Spacing
@@ -538,18 +536,8 @@ internal fun MorePanel(
             onSelect = onHandedness,
             label = { option -> stringResource(if (option == Handedness.Right) R.string.more_right_handed else R.string.more_left_handed) },
         )
-        // App theme (chrome only; the paper and artwork never change with it).
-        SectionLabel(stringResource(app.pensel.core.designsystem.R.string.theme_title))
-        Spacer(Modifier.height(Spacing.s))
-        ThemeChoiceGroup()
-        if (systemColorsAvailable) {
-            SectionLabel(stringResource(app.pensel.core.designsystem.R.string.colors_title))
-            Spacer(Modifier.height(Spacing.s))
-            ColorSourceChoiceGroup()
-        }
-        SectionLabel(stringResource(app.pensel.core.designsystem.R.string.accent_title))
-        Spacer(Modifier.height(Spacing.s))
-        AccentPicker()
+        // App theme (chrome only; the paper and artwork never change with it). Shared with the gallery.
+        ThemeSettings()
         HorizontalDivider(Modifier.padding(vertical = Spacing.m))
         MenuRow(Icons.Rounded.VisibilityOff, stringResource(R.string.more_hide_ui), onHideChrome)
     }

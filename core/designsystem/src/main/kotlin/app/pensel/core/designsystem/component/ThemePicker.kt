@@ -38,7 +38,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import app.pensel.core.designsystem.theme.Radii
+import app.pensel.core.designsystem.theme.Spacing
 import app.pensel.core.designsystem.theme.ThemeMode
 import app.pensel.core.designsystem.theme.ColorSource
 import app.pensel.core.designsystem.theme.systemColorsAvailable
@@ -64,46 +64,54 @@ fun ColorSourceChoiceGroup(modifier: Modifier = Modifier) {
 }
 
 /**
- * An icon button with a menu of the theme modes, colour sources and accents (for app bars). It stays open while choosing,
- * so a theme, colours and an accent can be tried in one go; tapping outside closes it.
+ * The app's look: theme, colour source and accent, as labelled choice groups. One definition for the canvas ⋯ panel
+ * and the gallery's theme panel, so the two always look and behave the same. Fixed layout: nothing appears or
+ * disappears with a choice, so the panel never changes size.
  */
 @Composable
-fun ThemeMenuButton(modifier: Modifier = Modifier) {
-    val choice = LocalThemeChoice.current
-    var open by remember { mutableStateOf(false) }
-    Box(modifier) {
-        IconButton(onClick = { open = true }) {
-            Icon(Icons.Rounded.Contrast, contentDescription = stringResource(R.string.theme_title))
+fun ThemeSettings(modifier: Modifier = Modifier) {
+    Column(modifier) {
+        SettingsLabel(stringResource(R.string.theme_title))
+        ThemeChoiceGroup()
+        if (systemColorsAvailable) {
+            SettingsLabel(stringResource(R.string.colors_title))
+            ColorSourceChoiceGroup()
         }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }, shape = RoundedCornerShape(Radii.m)) {
-            ThemeMode.entries.forEach { mode ->
-                DropdownMenuItem(
-                    text = { Text(mode.label()) },
-                    trailingIcon = { if (mode == choice.mode) Icon(Icons.Rounded.Check, contentDescription = null) },
-                    onClick = { choice.onChange(mode) },
-                )
-            }
-            if (systemColorsAvailable) {
-                HorizontalDivider()
-                ColorSource.entries.forEach { source ->
-                    DropdownMenuItem(
-                        text = { Text(source.menuLabel()) },
-                        trailingIcon = { if (source == choice.colors) Icon(Icons.Rounded.Check, contentDescription = null) },
-                        onClick = { choice.onColorsChange(source) },
-                    )
-                }
-            }
-            HorizontalDivider()
-            Text(
-                stringResource(R.string.accent_title),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 12.dp, top = 8.dp, end = 12.dp),
-            )
-            AccentPicker(Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
-        }
+        SettingsLabel(stringResource(R.string.accent_title))
+        AccentPicker()
     }
 }
+
+/** A section heading inside a panel (the canvas panels' style). */
+@Composable
+private fun SettingsLabel(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = Spacing.s, bottom = Spacing.s),
+    )
+}
+
+/**
+ * The theme button for app bars: it grows into a panel with [ThemeSettings], like the canvas toolbar's panels.
+ * Needs an [ExpandingPanelHost] around the screen.
+ */
+@Composable
+fun ThemePanelButton(state: ExpandingPanelState, modifier: Modifier = Modifier) {
+    ExpandingToolButton(
+        key = ThemePanelKey,
+        state = state,
+        contentDescription = stringResource(R.string.theme_title),
+        placement = PanelPlacement.Below,
+        modifier = modifier,
+        panelContent = { ThemeSettings(Modifier.padding(Spacing.l)) },
+    ) {
+        Icon(Icons.Rounded.Contrast, contentDescription = null)
+    }
+}
+
+private object ThemePanelKey
 
 @Composable
 fun ThemeMode.label(): String = stringResource(
@@ -119,14 +127,6 @@ fun ColorSource.label(): String = stringResource(
     when (this) {
         ColorSource.Pensel -> R.string.colors_pensel
         ColorSource.System -> R.string.colors_system
-    },
-)
-
-@Composable
-private fun ColorSource.menuLabel(): String = stringResource(
-    when (this) {
-        ColorSource.Pensel -> R.string.colors_pensel_menu
-        ColorSource.System -> R.string.colors_system_menu
     },
 )
 

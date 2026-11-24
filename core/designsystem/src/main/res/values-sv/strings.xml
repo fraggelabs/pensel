@@ -10,8 +10,6 @@
     <string name="colors_title">Färger</string>
     <string name="colors_pensel">Standard</string>
     <string name="colors_system">System</string>
-    <string name="colors_pensel_menu">Standardfärger</string>
-    <string name="colors_system_menu">Systemfärger</string>
 
     <string name="accent_title">Accentfärg</string>
     <string name="accent_turquoise">Turkos</string>
