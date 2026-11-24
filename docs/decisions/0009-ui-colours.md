@@ -56,5 +56,5 @@ Six extra accents, each a full checked scheme: indigo, petrol, forest, violet, a
   1.18:1. Every other theme/paper pair has clear contrast. On dark paper the shadow barely shows.
 - All floating chrome (toolbars, top bar, zoom chip) and panels get a 1 dp `outlineVariant` edge in both themes
   (`chromeBorder()`), the same edge as the sketch cards in the gallery.
-- The ⋯ panel shows the chosen paper's name next to its heading ("Paper · Off-white"), because off-white and white
+- The ⋯ panel shows the chosen paper's name right after its heading ("Paper · Off-white"), because off-white and white
   are hard to tell apart by the swatch alone.

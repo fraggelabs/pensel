@@ -521,7 +521,7 @@ internal fun MorePanel(
             label = { option -> option.label() },
         )
         // The name of the chosen paper: Default and White are hard to tell apart by the swatch alone.
-        SectionLabel(stringResource(R.string.more_paper), value = paperName(paper))
+        SectionLabel("${stringResource(R.string.more_paper)} · ${paperName(paper)}")
         Spacer(Modifier.height(Spacing.s))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.s), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
             PaperColors.Presets.forEach { p ->
