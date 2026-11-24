@@ -74,7 +74,10 @@ fun ColorSourceChoiceGroup(modifier: Modifier = Modifier) {
     }
 }
 
-/** An icon button with a menu of the three theme modes (for app bars). */
+/**
+ * An icon button with a menu of the theme modes, colour sources and accents (for app bars). It stays open while choosing,
+ * so a theme, colours and an accent can be tried in one go; tapping outside closes it.
+ */
 @Composable
 fun ThemeMenuButton(modifier: Modifier = Modifier) {
     val choice = LocalThemeChoice.current
@@ -88,7 +91,7 @@ fun ThemeMenuButton(modifier: Modifier = Modifier) {
                 DropdownMenuItem(
                     text = { Text(mode.label()) },
                     trailingIcon = { if (mode == choice.mode) Icon(Icons.Rounded.Check, contentDescription = null) },
-                    onClick = { open = false; choice.onChange(mode) },
+                    onClick = { choice.onChange(mode) },
                 )
             }
             if (systemColorsAvailable) {
@@ -97,7 +100,7 @@ fun ThemeMenuButton(modifier: Modifier = Modifier) {
                     DropdownMenuItem(
                         text = { Text(source.menuLabel()) },
                         trailingIcon = { if (source == choice.colors) Icon(Icons.Rounded.Check, contentDescription = null) },
-                        onClick = { open = false; choice.onColorsChange(source) },
+                        onClick = { choice.onColorsChange(source) },
                     )
                 }
             }
