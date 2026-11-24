@@ -143,6 +143,8 @@ class SyncManager(
         val remote = DriveRemoteStore { refresh -> auth.token(account, refresh) }
         val engine = SyncEngine(storage, remote, File(context.cacheDir, "sync"))
         _status.value = try {
+            // Sync may have been turned on while the address could not be fetched (offline, say).
+            if (account == null) remote.accountEmail()?.let { _account.value = it; settings.put(KeyAccount, it) }
             val report = engine.run()
             Log.i(Tag, "sync done: $report")
             val now = System.currentTimeMillis()

@@ -102,7 +102,10 @@ private fun statusOf(sync: GallerySync): Pair<ImageVector, String> = when (sync.
     GallerySync.State.UpToDate -> Icons.Rounded.CloudDone to (
         if (sync.pending.isNotEmpty()) stringResource(R.string.sync_waiting)
         else sync.lastSyncMillis?.let { at ->
-            stringResource(R.string.sync_up_to_date_at, DateUtils.getRelativeTimeSpanString(at, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS))
+            val now = System.currentTimeMillis()
+            val ago = if (now - at < DateUtils.MINUTE_IN_MILLIS) stringResource(R.string.sync_just_now)
+            else DateUtils.getRelativeTimeSpanString(at, now, DateUtils.MINUTE_IN_MILLIS).toString()
+            stringResource(R.string.sync_up_to_date_at, ago)
         } ?: stringResource(R.string.sync_up_to_date)
         )
     GallerySync.State.Offline -> Icons.Rounded.CloudOff to stringResource(R.string.sync_offline)

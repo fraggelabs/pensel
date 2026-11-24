@@ -42,6 +42,7 @@
     <string name="sync_syncing">Synkar …</string>
     <string name="sync_up_to_date">Uppdaterad</string>
     <string name="sync_up_to_date_at">Uppdaterad · %1$s</string>
+    <string name="sync_just_now">nyss</string>
     <string name="sync_waiting">Väntar på att ladda upp ändringar</string>
     <string name="sync_offline">Offline – synkar när du är ansluten</string>
     <string name="sync_needs_consent">Åtkomsten till Google Drive har gått ut</string>

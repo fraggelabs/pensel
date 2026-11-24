@@ -42,6 +42,7 @@
     <string name="sync_syncing">Syncing …</string>
     <string name="sync_up_to_date">Up to date</string>
     <string name="sync_up_to_date_at">Up to date · %1$s</string>
+    <string name="sync_just_now">just now</string>
     <string name="sync_waiting">Waiting to upload changes</string>
     <string name="sync_offline">Offline – syncs when connected</string>
     <string name="sync_needs_consent">Access to Google Drive has expired</string>
