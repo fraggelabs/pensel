@@ -102,14 +102,12 @@ internal val PenselLightColors: ColorScheme = with(Tones) {
 }
 
 /**
- * The accent: the one selection colour (`SelectionColors`) and Material's primary roles. Turquoise is free; the others
- * are Pensel Pro (decision 0011). Every accent is checked like turquoise (decision 0009): the accent has at least
- * 3:1 against the panels in both themes, and the text on it at least 4.5:1.
+ * The accent: the one selection colour (`SelectionColors`) and Material's primary roles. Every accent is checked like
+ * turquoise (decision 0009): the accent has at least 3:1 against the panels in both themes, and the text on it at least
+ * 4.5:1.
  */
 enum class Accent {
     Turquoise, Indigo, Petrol, Forest, Violet, Amber, Graphite;
-
-    val pro: Boolean get() = this != Turquoise
 }
 
 /** Primary roles of one accent in one theme: accent, text on it, container, text on the container, inverse. */

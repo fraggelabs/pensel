@@ -47,14 +47,6 @@ class ThemeChoice(
 val LocalThemeChoice = compositionLocalOf { ThemeChoice(ThemeMode.System, {}) }
 
 /**
- * Pensel Pro as the UI sees it (decision 0011): whether it is unlocked and how to open the Pro sheet. Anything locked
- * behind Pro shows a lock and calls [onUnlock] instead of acting.
- */
-class ProChoice(val unlocked: Boolean, val onUnlock: () -> Unit)
-
-val LocalPro = compositionLocalOf { ProChoice(unlocked = false, onUnlock = {}) }
-
-/**
  * App theme. Only affects UI chrome – artwork colours live in the document model ([app.pensel.core.model.ArtColor])
  * and are never derived from this scheme.
  */

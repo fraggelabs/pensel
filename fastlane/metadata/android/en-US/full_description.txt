@@ -1,0 +1,12 @@
+Pensel is a vector sketching app for Android tablets and phones with an infinite canvas and low-latency stylus support.
+
+Features:
+* Infinite canvas with smooth pan, zoom and rotation
+* Vector strokes that stay editable: select, move, scale, rotate and restyle anytime
+* Ink pen, pencil, marker, highlighter, eraser, eyedropper and lasso selection
+* Layers with visibility, opacity, renaming and reordering
+* Configurable paper tint and dot or grid backgrounds
+* Export to PNG (with optional transparent background) or JPEG
+* Export and import editable .pensel drawings or full .zip sketchbook backups through the system file picker
+* Light and dark themes with seven accent colours and optional Material You colours
+* Completely offline with no internet permission, no trackers and no proprietary services

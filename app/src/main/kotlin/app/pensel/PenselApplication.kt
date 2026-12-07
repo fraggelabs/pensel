@@ -2,21 +2,17 @@ package app.pensel
 
 import android.app.Application
 import android.content.Context
+import app.pensel.core.designsystem.theme.Accent
+import app.pensel.core.designsystem.theme.ColorSource
+import app.pensel.core.designsystem.theme.ThemeMode
 import app.pensel.core.storage.AppSettings
 import app.pensel.core.storage.ProjectStorage
-import app.pensel.core.engine.SketchSessions
-import app.pensel.core.sync.SyncHost
-import app.pensel.core.sync.SyncManager
 import app.pensel.feature.canvas.export.ImageExporter
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
-import app.pensel.core.designsystem.theme.ThemeMode
-import app.pensel.core.designsystem.theme.ColorSource
-import app.pensel.core.designsystem.theme.Accent
-import app.pensel.core.billing.ProManager
 
 /** Manual dependency container – the app is small enough that a DI framework would only add build cost. */
 class AppContainer(context: Context) {
@@ -27,17 +23,6 @@ class AppContainer(context: Context) {
     val storage = ProjectStorage(context, appScope)
     val settings = AppSettings(context)
     val exporter = ImageExporter(context)
-
-    /** Pensel Pro, bought once through Google Play (decision 0011). Debug builds get a switch to try it without buying. */
-    val pro = ProManager(context.applicationContext, settings, appScope, developerBuild = BuildConfig.DEBUG)
-
-    /** Google Drive sync (phase 8, decision 0010); a Pro feature. */
-    val syncManager = SyncManager(context.applicationContext, storage, settings, appScope, allowed = pro.unlocked)
-
-    init {
-        // A drawing merged by sync must not be reopened from a stale in-memory copy.
-        storage.onExternalChange = { id -> SketchSessions.discard(id.value) }
-    }
 
     /** The theme the user picked (plan §2.9). Read once at start, before the first frame, so it never flashes. */
     val theme = MutableStateFlow(ThemeMode.System)
@@ -55,7 +40,7 @@ class AppContainer(context: Context) {
         appScope.launch { settings.put(KeyColors, source.name) }
     }
 
-    /** The accent the user picked. A Pro accent shows as turquoise while Pro is locked, and comes back with it. */
+    /** The accent the user picked (decision 0009, 0012). */
     val accent = MutableStateFlow(Accent.Turquoise)
 
     fun setAccent(value: Accent) {
@@ -78,13 +63,6 @@ class AppContainer(context: Context) {
     }
 }
 
-class PenselApplication : Application(), SyncHost {
+class PenselApplication : Application() {
     val container: AppContainer by lazy { AppContainer(this) }
-    override val syncManager: SyncManager get() = container.syncManager
-
-    override fun onCreate() {
-        super.onCreate()
-        container.pro.start()
-        container.syncManager.start()
-    }
 }

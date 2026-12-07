@@ -37,12 +37,12 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DriveFileRenameOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
@@ -106,8 +106,11 @@ private val ThumbnailPaper = Color(0xFFFBF8F3)
 fun GalleryRoute(
     viewModel: GalleryViewModel,
     onOpenProject: (ProjectId) -> Unit,
-    sync: GallerySync = GallerySync(),
-    onSyncAction: (SyncAction) -> Unit = {},
+    onExportDrawing: (ProjectSummary) -> Unit = {},
+    onBackupAction: (BackupAction) -> Unit = {},
+    backupBusy: Boolean = false,
+    backupMessage: String? = null,
+    onBackupMessageShown: () -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val newName = stringResource(R.string.gallery_new_project_name, state.projects.size + 1)
@@ -118,12 +121,15 @@ fun GalleryRoute(
         onOpen = onOpenProject,
         onRename = viewModel::rename,
         onDuplicate = { viewModel.duplicate(it.id, "${it.name} $copySuffix") },
+        onExportDrawing = onExportDrawing,
         onDelete = viewModel::requestDelete,
         onUndoDelete = viewModel::undoDelete,
         onCommitDelete = viewModel::commitDelete,
         onSort = viewModel::setSort,
-        sync = sync,
-        onSyncAction = onSyncAction,
+        onBackupAction = onBackupAction,
+        backupBusy = backupBusy,
+        backupMessage = backupMessage,
+        onBackupMessageShown = onBackupMessageShown,
     )
 }
 
@@ -134,12 +140,15 @@ fun GalleryScreen(
     onOpen: (ProjectId) -> Unit,
     onRename: (ProjectId, String) -> Unit,
     onDuplicate: (ProjectSummary) -> Unit,
+    onExportDrawing: (ProjectSummary) -> Unit = {},
     onDelete: (ProjectSummary) -> Unit,
     onUndoDelete: () -> Unit,
     onCommitDelete: () -> Unit,
     onSort: (ProjectSort) -> Unit,
-    sync: GallerySync = GallerySync(),
-    onSyncAction: (SyncAction) -> Unit = {},
+    onBackupAction: (BackupAction) -> Unit = {},
+    backupBusy: Boolean = false,
+    backupMessage: String? = null,
+    onBackupMessageShown: () -> Unit = {},
 ) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val snackbar = remember { SnackbarHostState() }
@@ -153,6 +162,12 @@ fun GalleryScreen(
         if (state.pendingDelete != null) {
             val result = snackbar.showSnackbar(deletedMessage, actionLabel = undoLabel, duration = SnackbarDuration.Short)
             if (result == SnackbarResult.ActionPerformed) onUndoDelete() else onCommitDelete()
+        }
+    }
+    LaunchedEffect(backupMessage) {
+        if (backupMessage != null) {
+            snackbar.showSnackbar(backupMessage, duration = SnackbarDuration.Short)
+            onBackupMessageShown()
         }
     }
 
@@ -176,7 +191,7 @@ fun GalleryScreen(
                     },
                     actions = {
                         if (state.projects.size > 1) SortPanelButton(state.sort, onSort, panels)
-                        SyncPanelButton(sync, onSyncAction, panels)
+                        BackupPanelButton(hasProjects = state.projects.isNotEmpty(), busy = backupBusy, onAction = onBackupAction, panels = panels)
                         ThemePanelButton(panels)
                     },
                     scrollBehavior = scrollBehavior,
@@ -216,10 +231,10 @@ fun GalleryScreen(
                         items(state.projects, key = { it.id.value }) { project ->
                             ProjectCard(
                                 project = project,
-                                pending = sync.on && project.id in sync.pending,
                                 onOpen = { onOpen(project.id) },
                                 onRename = { renaming = project },
                                 onDuplicate = { onDuplicate(project) },
+                                onExport = { onExportDrawing(project) },
                                 onDelete = { onDelete(project) },
                                 modifier = Modifier.animateItem(),
                             )
@@ -243,10 +258,10 @@ fun GalleryScreen(
 @Composable
 private fun ProjectCard(
     project: ProjectSummary,
-    pending: Boolean,
     onOpen: () -> Unit,
     onRename: () -> Unit,
     onDuplicate: () -> Unit,
+    onExport: () -> Unit,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -282,23 +297,12 @@ private fun ProjectCard(
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = Spacing.xs, top = Spacing.s)) {
             Column(Modifier.weight(1f)) {
                 Text(project.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (pending) {
-                        // Changes not uploaded yet (sync on).
-                        Icon(
-                            Icons.Rounded.CloudUpload,
-                            contentDescription = stringResource(R.string.sync_pending),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(end = Spacing.xs).size(14.dp),
-                        )
-                    }
-                    Text(
-                        "$edited · $layers",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                    )
-                }
+                Text(
+                    "$edited · $layers",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
             }
             Box {
                 IconButton(onClick = { menuOpen = true }) {
@@ -314,6 +318,11 @@ private fun ProjectCard(
                         text = { Text(stringResource(R.string.gallery_duplicate)) },
                         leadingIcon = { Icon(Icons.Rounded.ContentCopy, null) },
                         onClick = { menuOpen = false; onDuplicate() },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.gallery_export_file)) },
+                        leadingIcon = { Icon(Icons.Rounded.UploadFile, null) },
+                        onClick = { menuOpen = false; onExport() },
                     )
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.gallery_delete)) },

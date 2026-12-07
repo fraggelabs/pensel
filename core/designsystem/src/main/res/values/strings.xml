@@ -19,6 +19,4 @@
     <string name="accent_violet">Violet</string>
     <string name="accent_amber">Amber</string>
     <string name="accent_graphite">Graphite</string>
-    <string name="accent_locked">%1$s, requires Pensel Pro</string>
-    <string name="pro_badge">Pro</string>
 </resources>

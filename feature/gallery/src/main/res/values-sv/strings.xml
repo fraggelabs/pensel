@@ -31,22 +31,25 @@
     <string name="gallery_sort_modified">Ändrad</string>
     <string name="gallery_sort_created">Skapad</string>
     <string name="gallery_sort_name">Namn</string>
-    <string name="sync_title">Synk med Google Drive</string>
-    <string name="sync_button">Synk: %1$s</string>
-    <string name="sync_explanation">Håller dina ritningar likadana på alla dina enheter. De sparas i en dold Pensel-mapp i din Google Drive.</string>
-    <string name="sync_turn_on">Slå på synk</string>
-    <string name="sync_turn_off">Stäng av synk</string>
-    <string name="sync_now">Synka nu</string>
-    <string name="sync_allow_again">Ge åtkomst igen</string>
-    <string name="sync_off">Av</string>
-    <string name="sync_syncing">Synkar …</string>
-    <string name="sync_up_to_date">Uppdaterad</string>
-    <string name="sync_up_to_date_at">Uppdaterad · %1$s</string>
-    <string name="sync_just_now">nyss</string>
-    <string name="sync_waiting">Väntar på att ladda upp ändringar</string>
-    <string name="sync_offline">Offline – synkar när du är ansluten</string>
-    <string name="sync_needs_consent">Åtkomsten till Google Drive har gått ut</string>
-    <string name="sync_failed">Vissa ritningar kunde inte synkas</string>
-    <string name="sync_declined">Synk slogs inte på</string>
-    <string name="sync_pending">Inte uppladdad än</string>
+
+    <string name="gallery_export_file">Exportera fil (.pensel)</string>
+    <string name="backup_button">Importera och säkerhetskopiera</string>
+    <string name="backup_title">Importera och säkerhetskopiera</string>
+    <string name="backup_explanation">Spara redigerbara .pensel-filer eller fullständiga säkerhetskopior lokalt eller i valfri molnapp (t.ex. Google Drive eller Nextcloud) via systemets filväljare.</string>
+    <string name="backup_import_drawing">Importera ritning (.pensel)</string>
+    <string name="backup_export_all">Säkerhetskopiera alla (.zip)</string>
+    <string name="backup_import_all">Återställ säkerhetskopia (.zip)</string>
+    <string name="backup_exported_drawing">Exporterade %1$s</string>
+    <string name="backup_imported_drawing">Importerade %1$s</string>
+    <plurals name="backup_exported_count">
+        <item quantity="one">Säkerhetskopierade %d ritning</item>
+        <item quantity="other">Säkerhetskopierade %d ritningar</item>
+    </plurals>
+    <plurals name="backup_imported_count">
+        <item quantity="one">Återställde %d ritning</item>
+        <item quantity="other">Återställde %d ritningar</item>
+    </plurals>
+    <string name="backup_error_export">Kunde inte spara filen</string>
+    <string name="backup_error_import">Kunde inte importera filen – kontrollera att det är en giltig Pensel-fil</string>
+    <string name="backup_error_restore">Kunde inte återställa säkerhetskopian – inga giltiga Pensel-ritningar hittades</string>
 </resources>

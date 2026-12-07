@@ -1,0 +1,12 @@
+Pensel är en vektorbaserad skissapp för Android-surfplattor och telefoner med oändlig arbetsyta och pennstöd med låg latens.
+
+Funktioner:
+* Oändlig arbetsyta med mjuk panorering, zoom och rotation
+* Vektorstreck som förblir redigerbara: markera, flytta, skala, rotera och byt stil när som helst
+* Bläckpenna, blyerts, tusch, överstrykningspenna, suddgummi, pipett och lassomarkering
+* Lager med synlighet, opacitet, namnbyte och omordning
+* Anpassningsbar pappersfärg samt prick- eller rutnät
+* Export till PNG (med valfri genomskinlig bakgrund) eller JPEG
+* Exportera och importera redigerbara .pensel-ritningar eller fullständiga .zip-säkerhetskopior via systemets filväljare
+* Ljust och mörkt tema med sju accentfärger samt valfria Material You-färger
+* Helt offline utan internetbehörighet, utan spårning och utan proprietära tjänster

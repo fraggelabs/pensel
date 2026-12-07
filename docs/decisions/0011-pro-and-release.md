@@ -1,6 +1,6 @@
 # 0011 – Pensel Pro and release preparation
 
-Phase 9. Status: implemented; the purchase itself is verified only once the app is on a Play testing track.
+Phase 9. Status: superseded by [0012-foss-and-fdroid.md](0012-foss-and-fdroid.md).
 
 ## D1 – One purchase, no subscription
 - Pensel Pro is one non-consumable in-app product, `pensel_pro`, bought once through Google Play. No subscription:

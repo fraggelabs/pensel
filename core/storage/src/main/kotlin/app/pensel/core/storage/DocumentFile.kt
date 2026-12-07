@@ -312,6 +312,7 @@ internal class DocumentFile(val file: File) {
     companion object {
         const val Version = 2
         private const val Tag = "PenselStorage"
+        private val SqliteHeader = "SQLite format 3\u0000".encodeToByteArray()
         const val KeyName = "name"
         private const val KeyCamera = "camera"
         private const val KeyBackground = "background"
@@ -324,6 +325,38 @@ internal class DocumentFile(val file: File) {
 
         fun objectKey(id: Long) = "o:$id"
         fun layerKey(id: String) = "l:$id"
+
+        /**
+         * Verifies that [file] is a valid Pensel SQLite file (header, schema version and required tables) without
+         * modifying or creating it. Throws [IOException] if it cannot be imported safely.
+         */
+        fun validateFile(file: File) {
+            if (!file.isFile || file.length() < SqliteHeader.size) throw IOException("Not a Pensel file")
+            val header = ByteArray(SqliteHeader.size)
+            file.inputStream().use { input ->
+                if (input.read(header) != SqliteHeader.size || !header.contentEquals(SqliteHeader)) {
+                    throw IOException("Not a Pensel file")
+                }
+            }
+            val db = try {
+                SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READONLY)
+            } catch (e: Exception) {
+                throw IOException("Could not open Pensel file", e)
+            }
+            try {
+                val v = db.version
+                if (v < 1 || v > Version) throw IOException("Unsupported Pensel format version: $v")
+                val tables = HashSet<String>()
+                db.rawQuery("SELECT name FROM sqlite_master WHERE type = 'table'", null).use { c ->
+                    while (c.moveToNext()) tables += c.getString(0)
+                }
+                if ("meta" !in tables || "layers" !in tables || "objects" !in tables) {
+                    throw IOException("Not a Pensel drawing database")
+                }
+            } finally {
+                db.close()
+            }
+        }
 
         /** Reads [main], falling back to [backup] if it is damaged (see [LoadOutcome]). */
         fun load(main: File, backup: File, now: Long): StoredDocument {

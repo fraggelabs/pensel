@@ -1,14 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Pensel mark: one confident brush stroke that swells and tapers, ending in an ink dot. -->
+<!-- Pensel Swiss Modular mark: light-green vertical capsule, golden-yellow quarter-arc, lavender dot (abstract P). -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <!-- Light-green vertical capsule: x=32..46 (w=14, r=7), y=30..78 (h=48) -->
     <path
-        android:fillColor="#FFFFF8F5"
-        android:pathData="M33,70C38,56 47,44 58,38C66,34 73,35 75,40C77,45 72,50 64,54C55,59 47,64 43,71C41,75 37,76 35,74C33,73 32,72 33,70Z" />
+        android:fillColor="#FF80F0A0"
+        android:pathData="M39,30A7,7 0,0 1,46 37L46,71A7,7 0,0 1,32 71L32,37A7,7 0,0 1,39 30Z" />
+    <!-- Golden-yellow quarter-annulus arc: center (51.5, 54.5), R=24.5, r=12.5 -->
     <path
-        android:fillColor="#FFFFDAD1"
-        android:pathData="M72,66m-5,0a5,5 0,1 1,10 0a5,5 0,1 1,-10 0" />
+        android:fillColor="#FFFFE047"
+        android:pathData="M51.5,30A24.5,24.5 0,0 1,76 54.5L64,54.5A12.5,12.5 0,0 0,51.5 42Z" />
+    <!-- Lavender-purple dot: center (62.5, 69.5), r=7.8 -->
+    <path
+        android:fillColor="#FF9D76FF"
+        android:pathData="M62.5,61.7A7.8,7.8 0,1 1,62.499 61.7Z" />
 </vector>

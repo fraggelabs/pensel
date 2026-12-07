@@ -60,7 +60,7 @@ class SyncStorageTest {
     private fun file(name: String) = File(root, name).apply { parentFile?.mkdirs() }
 
     /** Device 1 → "Drive" → device 2, as the sync engine does it. */
-    private fun upload(from: ProjectStorage, id: ProjectId, name: String, version: Long): File = runBlocking<Unit> {
+    private fun upload(from: ProjectStorage, id: ProjectId, name: String, version: Long): File = runBlocking {
         val copy = file(name)
         val up = from.exportForUpload(id, copy)!!
         from.markSynced(id, up.record.changed, "remote-$id", version)

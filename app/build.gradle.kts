@@ -11,10 +11,10 @@ android {
     defaultConfig {
         applicationId = "app.pensel"
         versionCode = 1
-        versionName = "0.9.0"
+        versionName = "1.0.0"
     }
-    // The Play upload key (decision 0011), read from keystore.properties in the project root, which is never
-    // committed. Without it (CI, other machines) release builds are simply unsigned.
+    // Optional local signing key read from keystore.properties in the project root, which is never committed.
+    // Without it (CI, F-Droid buildserver, other machines) release builds are unsigned.
     val keystore = rootProject.file("keystore.properties").takeIf { it.isFile }?.let { file ->
         Properties().apply { file.inputStream().use(::load) }
     }
@@ -56,6 +56,11 @@ android {
     androidResources {
         generateLocaleConfig = true
     }
+    dependenciesInfo {
+        // Required for F-Droid (decision 0012): omits Google Play's encrypted dependency metadata block.
+        includeInApk = false
+        includeInBundle = false
+    }
 }
 
 dependencies {
@@ -63,8 +68,6 @@ dependencies {
     implementation(projects.core.model)
     implementation(projects.core.engine)
     implementation(projects.core.storage)
-    implementation(projects.core.sync)
-    implementation(projects.core.billing)
     implementation(projects.feature.gallery)
     implementation(projects.feature.canvas)
 

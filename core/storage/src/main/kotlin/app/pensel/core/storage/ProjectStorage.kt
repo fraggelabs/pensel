@@ -21,9 +21,14 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
+import java.io.BufferedInputStream
+import java.io.BufferedOutputStream
 import java.io.File
 import java.io.IOException
 import java.util.UUID
+import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
 
 /**
  * Drawings on disk: one folder per drawing under [root] (`document.pensel`, `document.backup`, `thumbnail.png`)
@@ -42,6 +47,7 @@ class ProjectStorage(
     dispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) : ProjectRepository, DocumentStore {
     private val index = GalleryIndex(context.applicationContext, indexName)
+    private val cacheRoot = File(context.applicationContext.cacheDir, "storage-tmp")
     private val rows = LinkedHashMap<ProjectId, ProjectSummary>()
     private val state = MutableStateFlow<List<ProjectSummary>?>(null)
     private val queue = Channel<suspend () -> Unit>(Channel.UNLIMITED)
@@ -377,8 +383,175 @@ class ProjectStorage(
     /** Resolves once everything requested so far has been written (tests, and before the process may be killed). */
     fun idle(): Deferred<Unit> = enqueue { }
 
+    // -------------------------------------------------------------------------------------- Export & Backup
+
+    /**
+     * Writes a self-contained copy of [id]'s `.pensel` file (after a WAL checkpoint) to [target].
+     * Returns false if the drawing no longer exists.
+     */
+    suspend fun exportDocument(id: ProjectId, target: File): Boolean = enqueue {
+        val row = rows[id] ?: return@enqueue false
+        target.parentFile?.mkdirs()
+        val doc = documentFile(id)
+        if (!doc.file.exists()) doc.writeName(row.name, clock())
+        doc.copyTo(target)
+        true
+    }.await()
+
+    /**
+     * Imports a standalone `.pensel` file as a new drawing without touching existing ones.
+     * Validates SQLite integrity and Pensel schema before adding to the gallery; throws [IOException] if invalid.
+     */
+    suspend fun importDocument(source: File, fallbackName: String = RecoveredName): ProjectSummary = enqueue {
+        val imported = installImportedDrawing(source, thumbnail = null, fallbackName = fallbackName)
+        publish()
+        withThumbnail(imported)
+    }.await()
+
+    /**
+     * Packs every drawing in the sketchbook (`<id>/document.pensel` + optional `<id>/thumbnail.png`) into a ZIP
+     * archive at [target]. Returns the number of exported drawings.
+     */
+    suspend fun exportBackupZip(target: File): Int = enqueue {
+        target.parentFile?.mkdirs()
+        val tmp = File(target.parentFile, target.name + ".tmp")
+        val scratchDir = File(cacheRoot, "export-${UUID.randomUUID()}").apply { mkdirs() }
+        var count = 0
+        try {
+            ZipOutputStream(BufferedOutputStream(tmp.outputStream())).use { zip ->
+                for ((id, row) in rows) {
+                    val doc = documentFile(id)
+                    if (!doc.file.exists()) doc.writeName(row.name, clock())
+                    val copy = File(scratchDir, "${id.value}.pensel")
+                    doc.copyTo(copy)
+                    try {
+                        zip.putNextEntry(ZipEntry("${id.value}/$DocumentName"))
+                        copy.inputStream().use { it.copyTo(zip) }
+                        zip.closeEntry()
+                    } finally {
+                        copy.delete()
+                    }
+                    val thumb = thumbnailFile(id)
+                    if (thumb.exists()) {
+                        zip.putNextEntry(ZipEntry("${id.value}/$ThumbnailName"))
+                        thumb.inputStream().use { it.copyTo(zip) }
+                        zip.closeEntry()
+                    }
+                    count++
+                }
+            }
+            if (!tmp.renameTo(target)) {
+                tmp.delete()
+                throw IOException("could not move $tmp to $target")
+            }
+            count
+        } catch (e: Exception) {
+            tmp.delete()
+            throw e
+        } finally {
+            scratchDir.deleteRecursively()
+        }
+    }.await()
+
+    /**
+     * Imports all valid `.pensel` drawings from a backup ZIP archive into new project folders without overwriting
+     * existing drawings. Returns the number of imported drawings; throws [IOException] if none could be imported.
+     */
+    suspend fun importBackupZip(source: File): Int = enqueue {
+        val staging = File(cacheRoot, "import-${UUID.randomUUID()}").apply { mkdirs() }
+        val stagingCanonical = staging.canonicalPath + File.separator
+        val extractedDocs = LinkedHashMap<String, File>()
+        val extractedThumbs = HashMap<String, File>()
+        var totalBytes = 0L
+        try {
+            ZipInputStream(BufferedInputStream(source.inputStream())).use { zip ->
+                val buffer = ByteArray(8192)
+                while (true) {
+                    val entry = zip.nextEntry ?: break
+                    if (entry.isDirectory) { zip.closeEntry(); continue }
+                    val clean = entry.name.replace('\\', '/').trimStart('/')
+                    val parts = clean.split('/')
+                    val (bucket, destName) = when {
+                        parts.size == 2 && parts[0].isNotBlank() && parts[1] == DocumentName -> parts[0] to DocumentName
+                        parts.size == 2 && parts[0].isNotBlank() && parts[1] == ThumbnailName -> parts[0] to ThumbnailName
+                        parts.size == 1 && parts[0].endsWith(".pensel", ignoreCase = true) -> parts[0].removeSuffix(".pensel") to DocumentName
+                        else -> { zip.closeEntry(); continue }
+                    }
+                    val safeBucket = bucket.replace(Regex("[^A-Za-z0-9._-]"), "_")
+                    val destDir = File(staging, safeBucket)
+                    val dest = File(destDir, destName)
+                    if (!dest.canonicalPath.startsWith(stagingCanonical)) {
+                        throw IOException("Unsafe archive path: ${entry.name}")
+                    }
+                    destDir.mkdirs()
+                    dest.outputStream().use { out ->
+                        while (true) {
+                            val n = zip.read(buffer)
+                            if (n < 0) break
+                            totalBytes += n
+                            if (totalBytes > MaxBackupBytes) throw IOException("Backup archive exceeds size limit")
+                            out.write(buffer, 0, n)
+                        }
+                    }
+                    if (destName == DocumentName) extractedDocs[safeBucket] = dest else extractedThumbs[safeBucket] = dest
+                    zip.closeEntry()
+                }
+            }
+            var imported = 0
+            for ((bucket, docFile) in extractedDocs) {
+                try {
+                    installImportedDrawing(docFile, thumbnail = extractedThumbs[bucket], fallbackName = bucket.ifBlank { RecoveredName })
+                    imported++
+                } catch (e: Exception) {
+                    Log.w(Tag, "skipped invalid drawing $bucket in backup", e)
+                }
+            }
+            if (imported == 0) throw IOException("No valid Pensel drawings found in backup")
+            publish()
+            imported
+        } finally {
+            staging.deleteRecursively()
+        }
+    }.await()
+
+    private fun installImportedDrawing(source: File, thumbnail: File?, fallbackName: String): ProjectSummary {
+        DocumentFile.validateFile(source)
+        val id = ProjectId(UUID.randomUUID().toString())
+        val target = documentFile(id).file
+        target.parentFile?.mkdirs()
+        try {
+            val tmp = File(target.parentFile, "$DocumentName.tmp")
+            source.copyTo(tmp, overwrite = true)
+            if (!tmp.renameTo(target)) {
+                tmp.delete()
+                throw IOException("could not move $tmp to $target")
+            }
+            val doc = documentFile(id).read()
+            val now = clock()
+            val chosenName = doc.meta?.name?.takeIf { it.isNotBlank() } ?: fallbackName.ifBlank { RecoveredName }
+            if (doc.meta?.name.isNullOrBlank()) documentFile(id).writeName(chosenName, now)
+            if (thumbnail != null && thumbnail.isFile) installThumbnail(id, thumbnail)
+            val summary = ProjectSummary(
+                id = id,
+                name = chosenName,
+                createdAtMillis = now,
+                modifiedAtMillis = now,
+                objectCount = doc.strokes.size,
+                layerCount = doc.layers.size.coerceAtLeast(1),
+                thumbnailVersion = if (thumbnailFile(id).exists()) 1 else 0,
+            )
+            put(summary)
+            touch(id)
+            return summary
+        } catch (e: Exception) {
+            dir(id).deleteRecursively()
+            throw e
+        }
+    }
+
     companion object {
         private const val Tag = "PenselStorage"
+        private const val MaxBackupBytes = 512L * 1024L * 1024L
         const val DocumentName = "document.pensel"
         const val BackupName = "document.backup"
         const val ThumbnailName = "thumbnail.png"
