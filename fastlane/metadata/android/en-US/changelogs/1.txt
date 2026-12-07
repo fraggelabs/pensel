@@ -1,0 +1,6 @@
+Initial open-source release of Pensel:
+- Infinite vector canvas with stylus support, layers and object editing
+- Export to PNG and JPEG
+- Export and import editable .pensel files and .zip sketchbook backups via the system file picker
+- All seven accent colours unlocked with light, dark and Material You themes
+- Fully offline with zero network permissions

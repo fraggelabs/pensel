@@ -19,7 +19,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import app.pensel.core.designsystem.R
 import app.pensel.core.designsystem.theme.LocalThemeChoice
-import app.pensel.core.designsystem.theme.LocalPro
 import app.pensel.core.designsystem.theme.Accent
 import app.pensel.core.designsystem.theme.swatch
 import androidx.compose.foundation.background
@@ -29,7 +28,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.alpha
@@ -131,48 +129,39 @@ fun ColorSource.label(): String = stringResource(
 )
 
 /**
- * The accent colours as a row of swatches (decision 0011). Pro accents show a lock until Pro is unlocked; tapping one
- * then opens the Pro sheet. While the system's Material You colours are in use (they bring their own accent) the
- * swatches are greyed out; tapping one switches back to Pensel's colours with that accent.
+ * The accent colours as a row of swatches (decision 0012). While the system's Material You colours are in use (they
+ * bring their own accent) the swatches are greyed out; tapping one switches back to Pensel's colours with that accent.
  */
 @Composable
 fun AccentPicker(modifier: Modifier = Modifier) {
     val choice = LocalThemeChoice.current
     val inactive = choice.colors == ColorSource.System && systemColorsAvailable
-    val pro = LocalPro.current
     val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
         Accent.entries.forEach { accent ->
-            val locked = accent.pro && !pro.unlocked
             val selected = accent == choice.accent && !inactive
-            val name = if (locked) stringResource(R.string.accent_locked, accent.label()) else accent.label()
+            val name = accent.label()
             Box(
                 Modifier
-                    .size(44.dp)
+                    .size(40.dp)
                     .clip(CircleShape)
                     .selectable(selected = selected, role = Role.RadioButton) {
-                        when {
-                            locked -> pro.onUnlock()
-                            else -> {
-                                if (inactive) choice.onColorsChange(ColorSource.Pensel)
-                                choice.onAccentChange(accent)
-                            }
-                        }
+                        if (inactive) choice.onColorsChange(ColorSource.Pensel)
+                        choice.onAccentChange(accent)
                     }
                     .semantics { contentDescription = name },
                 contentAlignment = Alignment.Center,
             ) {
                 val ring = if (selected) MaterialTheme.colorScheme.onSurface else Color.Transparent
                 Box(
-                    Modifier.size(40.dp).border(2.dp, ring, CircleShape).padding(4.dp).clip(CircleShape)
+                    Modifier.size(36.dp).border(2.dp, ring, CircleShape).padding(3.dp).clip(CircleShape)
                         .alpha(if (inactive) InactiveAlpha else 1f)
                         .background(accent.swatch(dark)),
                     contentAlignment = Alignment.Center,
                 ) {
                     val onSwatch = if (accent.swatch(dark).luminance() > 0.4f) Color.Black else Color.White
-                    when {
-                        locked -> Icon(Icons.Rounded.Lock, contentDescription = null, tint = onSwatch.copy(alpha = 0.8f), modifier = Modifier.size(14.dp))
-                        selected -> Icon(Icons.Rounded.Check, contentDescription = null, tint = onSwatch, modifier = Modifier.size(18.dp))
+                    if (selected) {
+                        Icon(Icons.Rounded.Check, contentDescription = null, tint = onSwatch, modifier = Modifier.size(16.dp))
                     }
                 }
             }

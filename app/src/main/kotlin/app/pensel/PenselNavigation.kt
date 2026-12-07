@@ -46,8 +46,16 @@ fun PenselNavigation(container: AppContainer, reopenProject: String?) {
             entryProvider = entryProvider {
                 entry<GalleryKey> {
                     val vm = viewModel { GalleryViewModel(container.storage, container.settings, container.appScope) }
-                    val sync = rememberGallerySync(container)
-                    GalleryRoute(vm, onOpenProject = { id -> backStack.add(CanvasKey(id.value)) }, sync = sync.state, onSyncAction = sync.onAction)
+                    val backup = rememberGalleryBackup(container)
+                    GalleryRoute(
+                        vm,
+                        onOpenProject = { id -> backStack.add(CanvasKey(id.value)) },
+                        onExportDrawing = backup.onExportDrawing,
+                        onBackupAction = backup.onBackupAction,
+                        backupBusy = backup.busy,
+                        backupMessage = backup.message,
+                        onBackupMessageShown = backup.onMessageShown,
+                    )
                 }
                 entry<CanvasKey> { key ->
                     val vm = viewModel {

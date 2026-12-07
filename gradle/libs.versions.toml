@@ -28,11 +28,6 @@ profileinstaller = "1.4.1"
 metrics = "1.0.0"
 benchmark = "1.5.0"
 uiautomator = "2.4.1"
-# Phase 8 (Drive sync): AuthorizationClient (Google Sign-In APIs are gone in 22) and background sync.
-playServicesAuth = "22.0.0"
-work = "2.12.0"
-# Phase 9 (Pensel Pro, decision 0011): one-time purchase through Play Billing.
-playBilling = "9.1.0"
 
 junit = "4.13.2"
 truth = "1.4.5"
@@ -82,9 +77,6 @@ room-runtime = { module = "androidx.room:room-runtime", version.ref = "room" }
 room-compiler = { module = "androidx.room:room-compiler", version.ref = "room" }
 sqlite-bundled = { module = "androidx.sqlite:sqlite-bundled", version.ref = "sqlite" }
 datastore-preferences = { module = "androidx.datastore:datastore-preferences", version.ref = "datastore" }
-play-services-auth = { module = "com.google.android.gms:play-services-auth", version.ref = "playServicesAuth" }
-androidx-work-runtime = { module = "androidx.work:work-runtime-ktx", version.ref = "work" }
-play-billing = { module = "com.android.billingclient:billing-ktx", version.ref = "playBilling" }
 
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
 kotlinx-coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "coroutines" }

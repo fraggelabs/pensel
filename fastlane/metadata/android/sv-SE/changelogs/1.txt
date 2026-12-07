@@ -1,0 +1,6 @@
+Första öppna släppet av Pensel:
+- Oändlig vektorarbetsyta med pennstöd, lager och objektredigering
+- Export till PNG och JPEG
+- Export och import av redigerbara .pensel-filer samt .zip-säkerhetskopior via systemets filväljare
+- Alla sju accentfärger upplåsta i ljust, mörkt och Material You-tema
+- Helt offline utan nätverksbehörigheter

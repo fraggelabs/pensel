@@ -1,8 +1,6 @@
 # 0010 – Google Drive sync (phase 8)
 
-Date: 2026-11-24 · Status: in progress
-
-Setup of the Google Cloud project: [docs/setup/google-drive.md](../setup/google-drive.md).
+Date: 2026-11-24 · Status: superseded by [0012-foss-and-fdroid.md](0012-foss-and-fdroid.md)
 
 ## D1 – Where: the hidden app folder (`drive.appdata`)
 - The drawings go to the user's own Drive, in the app's hidden folder (`appDataFolder`). Pensel sees only its own
