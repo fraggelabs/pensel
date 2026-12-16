@@ -34,7 +34,7 @@ jobs:
       - name: Build debug APK
         run: ./gradlew assembleDebug --console=plain
 
-      - name: Build unsigned release APK (F-Droid target)
+      - name: Build unsigned release APK
         run: ./gradlew :app:assembleRelease --console=plain
 
       - name: Unit tests

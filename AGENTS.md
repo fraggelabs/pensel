@@ -2,7 +2,7 @@
 
 Free and open-source (`GPL-3.0-or-later`) Android vector sketching app, tablet first (Galaxy Tab S9+ with S Pen), phones
 fully supported. Kotlin, Compose, Material 3 Expressive, androidx.ink. Package `app.pensel`. Decisions and measurements:
-`docs/decisions/0001–0012` (read the relevant one before changing an area).
+`docs/decisions/0001–0013` (read the relevant one before changing an area).
 
 ## Modules
 | Module | Contents |
@@ -19,8 +19,10 @@ Dependencies point `feature → engine/storage → model`; features talk to stor
 (`ProjectRepository`, `DocumentStore`, `SettingsStore`).
 
 ## Rules
-- **Pure FOSS / F-Droid compliant (decision 0012):** Never add proprietary dependencies (Play Services, Play Billing,
-  Firebase, trackers) or network permissions without an explicit decision. Keep `dependenciesInfo { includeInApk = false; includeInBundle = false }` in `:app`.
+- **Pure FOSS / GitHub Releases & Obtainium (decisions 0012–0013):** Never add proprietary dependencies (Play Services,
+  Play Billing, Firebase, trackers) or network permissions without an explicit decision. Keep
+  `dependenciesInfo { includeInApk = false; includeInBundle = false }` in `:app`. Releases are built and signed
+  automatically on `v*` git tags by `.github/workflows/release.yml`.
 - **Ink only in `:core:engine`.** All androidx.ink versions are the same (catalog `ink`).
 - **Every document change goes through a command** (`CommandHistory.execute`) – that is what undo, change
   tracking and autosave rely on. `SketchDocument` is main-thread only.

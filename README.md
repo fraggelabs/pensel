@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="fastlane/metadata/android/en-US/images/featureGraphic.png" alt="Pensel — Vector sketching · Infinite canvas" width="100%" />
+  <img src="docs/images/featureGraphic.png" alt="Pensel — Vector sketching · Infinite canvas" width="100%" />
 </p>
 
 <p align="center">
@@ -13,24 +13,36 @@
   <strong>Pensel</strong> is a free and open-source vector sketching app for Android — designed tablet-first with low-latency stylus and S Pen support, while working smoothly on phones.
 </p>
 
+## Download & Install
+
+Install and receive automatic updates directly from GitHub Releases with **[Obtainium](https://github.com/ImranR98/Obtainium)**:
+
+<p align="center">
+  <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22app.pensel%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2Ffraggelabs%2Fpensel%22%2C%22author%22%3A%22fraggelabs%22%2C%22name%22%3A%22Pensel%22%7D">
+    <img src="docs/images/badge-obtainium.png" alt="Get it on Obtainium" height="58" />
+  </a>
+</p>
+
+Or download the latest signed APK manually from **[GitHub Releases](https://github.com/fraggelabs/pensel/releases/latest)** (every release includes a `.sha256` checksum).
+
 ---
 
 ## Screenshots
 
 ### Tablet (Light & Dark)
 <p align="center">
-  <img src="fastlane/metadata/android/en-US/images/tenInchScreenshots/1.png" alt="Tablet canvas (light)" width="24%" />
-  <img src="fastlane/metadata/android/en-US/images/tenInchScreenshots/2.png" alt="Tablet colour picker" width="24%" />
-  <img src="fastlane/metadata/android/en-US/images/tenInchScreenshots/5.png" alt="Tablet canvas (dark)" width="24%" />
-  <img src="fastlane/metadata/android/en-US/images/tenInchScreenshots/6.png" alt="Tablet canvas options" width="24%" />
+  <img src="docs/images/tablet/1.png" alt="Tablet canvas (light)" width="24%" />
+  <img src="docs/images/tablet/2.png" alt="Tablet colour picker" width="24%" />
+  <img src="docs/images/tablet/5.png" alt="Tablet canvas (dark)" width="24%" />
+  <img src="docs/images/tablet/6.png" alt="Tablet canvas options" width="24%" />
 </p>
 
 ### Phone (Dark)
 <p align="center">
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/1.png" alt="Phone canvas" width="24%" />
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2.png" alt="Phone colour sheet" width="24%" />
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/3.png" alt="Phone gallery" width="24%" />
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/5.png" alt="Phone theme and accents" width="24%" />
+  <img src="docs/images/phone/1.png" alt="Phone canvas" width="24%" />
+  <img src="docs/images/phone/2.png" alt="Phone colour sheet" width="24%" />
+  <img src="docs/images/phone/3.png" alt="Phone gallery" width="24%" />
+  <img src="docs/images/phone/5.png" alt="Phone theme and accents" width="24%" />
 </p>
 
 ---
