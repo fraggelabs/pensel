@@ -15,15 +15,19 @@
 
 ## Download & Install
 
-Install and receive automatic updates directly from GitHub Releases with **[Obtainium](https://github.com/ImranR98/Obtainium)**:
-
 <p align="center">
   <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22app.pensel%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2Ffraggelabs%2Fpensel%22%2C%22author%22%3A%22fraggelabs%22%2C%22name%22%3A%22Pensel%22%7D">
-    <img src="docs/images/badge-obtainium.png" alt="Get it on Obtainium" height="58" />
+    <img src="docs/images/badge-obtainium.png" alt="Get it on Obtainium" height="68" />
+  </a>
+  &nbsp;
+  <a href="https://github.com/fraggelabs/pensel/releases/latest">
+    <img src="docs/images/badge-github.png" alt="Direct download GitHub APK" height="68" />
   </a>
 </p>
 
-Or download the latest signed APK manually from **[GitHub Releases](https://github.com/fraggelabs/pensel/releases/latest)** (every release includes a `.sha256` checksum).
+<p align="center">
+  Install with automatic updates via <a href="https://github.com/ImranR98/Obtainium">Obtainium</a>, or download the latest signed APK directly from <a href="https://github.com/fraggelabs/pensel/releases/latest">GitHub Releases</a> (includes <code>.sha256</code> checksum).
+</p>
 
 ---
 
