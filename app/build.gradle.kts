@@ -13,8 +13,9 @@ android {
         versionCode = 1
         versionName = "1.0.0"
     }
-    // Optional local signing key read from keystore.properties in the project root, which is never committed.
-    // Without it (CI, F-Droid buildserver, other machines) release builds are unsigned.
+    // Release signing key read from keystore.properties in the project root, which is never committed.
+    // On PR CI builds (no file) release APKs are unsigned; on tagged releases (.github/workflows/release.yml)
+    // keystore.properties is generated from encrypted GitHub Actions Secrets (decision 0013).
     val keystore = rootProject.file("keystore.properties").takeIf { it.isFile }?.let { file ->
         Properties().apply { file.inputStream().use(::load) }
     }
@@ -57,7 +58,7 @@ android {
         generateLocaleConfig = true
     }
     dependenciesInfo {
-        // Required for F-Droid (decision 0012): omits Google Play's encrypted dependency metadata block.
+        // Keep APKs clean and FOSS-compliant (decision 0012, 0013): omits Google Play's encrypted metadata block.
         includeInApk = false
         includeInBundle = false
     }
