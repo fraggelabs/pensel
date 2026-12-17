@@ -16,9 +16,7 @@
 ## Download & Install
 
 <p align="center">
-  <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22app.pensel%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2Ffraggelabs%2Fpensel%22%2C%22author%22%3A%22fraggelabs%22%2C%22name%22%3A%22Pensel%22%7D"><img src="docs/images/download-obtainium.png" alt="Get it on Obtainium" width="188" height="56" /></a>
-  &nbsp;&nbsp;
-  <a href="https://github.com/fraggelabs/pensel/releases/latest"><img src="docs/images/download-github-apk.png" alt="Direct download GitHub APK" width="188" height="56" /></a>
+  <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22app.pensel%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2Ffraggelabs%2Fpensel%22%2C%22author%22%3A%22fraggelabs%22%2C%22name%22%3A%22Pensel%22%7D"><img src="docs/images/download-obtainium.png" alt="Get it on Obtainium" width="188" height="56" /></a> <a href="https://github.com/fraggelabs/pensel/releases/latest"><img src="docs/images/download-github-apk.png" alt="Direct download GitHub APK" width="188" height="56" /></a>
 </p>
 
 <p align="center">
