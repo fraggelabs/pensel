@@ -12,7 +12,6 @@
     <string name="brush_fineliner">Fineliner</string>
     <string name="brush_marker">Markeringspenna</string>
     <string name="brush_sketch">Skisspensel</string>
-    <string name="brush_settings">Inställningar för %s</string>
     <string name="brush_size">Storlek</string>
     <string name="brush_opacity">Opacitet</string>
     <string name="brush_smoothing">Utjämning</string>

@@ -10,8 +10,8 @@ android {
     namespace = "app.pensel"
     defaultConfig {
         applicationId = "app.pensel"
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.0.1"
     }
     // Release signing key read from keystore.properties in the project root, which is never committed.
     // On PR CI builds (no file) release APKs are unsigned; on tagged releases (.github/workflows/release.yml)

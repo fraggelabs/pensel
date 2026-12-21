@@ -103,9 +103,6 @@ import app.pensel.feature.canvas.ui.toComposeColor
 
 private enum class PanelKey { Brush, Color, Layers, More }
 
-/** Indicator slot for "some brush" in the compact toolbar, where all brushes share one button. */
-private data object BrushSlot
-
 @Composable
 fun CanvasRoute(viewModel: CanvasViewModel, onBack: () -> Unit) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -359,9 +356,9 @@ private fun CompactChrome(state: CanvasUiState, actions: CanvasViewModel, panels
         ToolGroup(
             Modifier.align(Alignment.BottomCenter),
             selectedKey = panels.openKey,
-            fallbackKey = if (state.tool is Tool.Brush) BrushSlot else state.tool,
+            fallbackKey = if (state.tool is Tool.Brush) PanelKey.Brush else state.tool,
         ) {
-            BrushSettingsButton(state, actions, panels, PanelPlacement.Above, showPicker = true, selected = state.tool is Tool.Brush, indicatorKey = BrushSlot)
+            BrushSettingsButton(state, actions, panels, PanelPlacement.Above, showPicker = true, selected = state.tool is Tool.Brush, indicatorKey = PanelKey.Brush)
             EraserToolButton(state, actions, panels, PanelPlacement.Above)
             LassoToolButton(state, actions, panels, PanelPlacement.Above)
             ColorButton(state, actions, panels, PanelPlacement.Above)
@@ -448,9 +445,10 @@ private fun BrushSettingsButton(
     ExpandingToolButton(
         key = PanelKey.Brush,
         state = panels,
-        contentDescription = stringResource(R.string.brush_settings, kind.label()),
+        contentDescription = stringResource(R.string.tool_with_settings, kind.label()),
         placement = placement,
         selected = selected,
+        onSelect = { actions.selectTool(Tool.Brush(kind)) },
         indicatorKey = indicatorKey,
         modifier = modifier,
         panelContent = {
