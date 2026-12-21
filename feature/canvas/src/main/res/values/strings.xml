@@ -12,7 +12,6 @@
     <string name="brush_fineliner">Fineliner</string>
     <string name="brush_marker">Highlighter</string>
     <string name="brush_sketch">Sketch brush</string>
-    <string name="brush_settings">%s settings</string>
     <string name="brush_size">Size</string>
     <string name="brush_opacity">Opacity</string>
     <string name="brush_smoothing">Smoothing</string>
