@@ -30,17 +30,17 @@
 ### Tablet (Light & Dark)
 <p align="center">
   <img src="docs/images/tablet/1.png" alt="Tablet canvas (light)" width="24%" />
-  <img src="docs/images/tablet/2.png" alt="Tablet colour picker" width="24%" />
-  <img src="docs/images/tablet/5.png" alt="Tablet canvas (dark)" width="24%" />
-  <img src="docs/images/tablet/6.png" alt="Tablet canvas options" width="24%" />
+  <img src="docs/images/tablet/2.png" alt="Tablet colour picker (light)" width="24%" />
+  <img src="docs/images/tablet/3.png" alt="Tablet sketchbook gallery (dark)" width="24%" />
+  <img src="docs/images/tablet/4.png" alt="Tablet canvas options (dark)" width="24%" />
 </p>
 
-### Phone (Dark)
+### Phone (Light & Dark)
 <p align="center">
-  <img src="docs/images/phone/1.png" alt="Phone canvas" width="24%" />
-  <img src="docs/images/phone/2.png" alt="Phone colour sheet" width="24%" />
-  <img src="docs/images/phone/3.png" alt="Phone gallery" width="24%" />
-  <img src="docs/images/phone/5.png" alt="Phone theme and accents" width="24%" />
+  <img src="docs/images/phone/1.png" alt="Phone canvas (light)" width="24%" />
+  <img src="docs/images/phone/2.png" alt="Phone sketchbook gallery (light)" width="24%" />
+  <img src="docs/images/phone/3.png" alt="Phone theme and accents (dark)" width="24%" />
+  <img src="docs/images/phone/4.png" alt="Phone colour sheet (dark)" width="24%" />
 </p>
 
 ---
